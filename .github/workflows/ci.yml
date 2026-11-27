@@ -145,7 +145,7 @@ jobs:
           fi
       - name: Trivy image scan (HIGH/CRITICAL, fixable)
         run: |
-          for image in apishield-api apishield-target-lab apishield-web; do
+          for image in apishield-api:local apishield-target-lab:local apishield-web:local; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 \
               image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$image"
           done

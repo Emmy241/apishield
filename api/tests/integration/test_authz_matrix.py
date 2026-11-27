@@ -1,0 +1,169 @@
+"""Negative-authorization matrix: every project-scoped route x every kind of caller.
+
+Expected behaviour:
+* anonymous                       -> 401
+* not a member (incl. owners of other projects) -> 404, indistinguishable from a missing ID
+* member below the route's role   -> 403
+* member at/above the route's role -> success (proves the guard does not over-deny)
+
+Add every new project-scoped route to ROUTES. ``test_every_project_route_is_in_matrix``
+fails if one is missed.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+import pytest
+
+from app.models import ProjectRole
+from tests.integration.conftest import Actor, World
+
+pytestmark = pytest.mark.integration
+
+
+@dataclass(frozen=True)
+class Route:
+    method: str
+    path: str  # {p} = project id, {m} = target member's user id
+    min_role: ProjectRole
+    ok_status: int
+    body: dict[str, Any] | None = None
+
+
+ROUTES = [
+    Route("GET", "/api/projects/{p}", ProjectRole.VIEWER, 200),
+    Route("PATCH", "/api/projects/{p}", ProjectRole.OWNER, 200, {"name": "Renamed"}),
+    Route("GET", "/api/projects/{p}/members", ProjectRole.VIEWER, 200),
+    Route(
+        "POST",
+        "/api/projects/{p}/members",
+        ProjectRole.OWNER,
+        201,
+        {"email": "newcomer@test.apishield.local", "role": "viewer"},
+    ),
+    Route("PATCH", "/api/projects/{p}/members/{m}", ProjectRole.OWNER, 200, {"role": "analyst"}),
+    Route("DELETE", "/api/projects/{p}/members/{m}", ProjectRole.OWNER, 204),
+    Route("GET", "/api/projects/{p}/audit", ProjectRole.OWNER, 200),
+]
+
+CALLERS = ["anonymous", "outsider", "other_project_owner", "viewer", "analyst", "owner"]
+
+
+@dataclass
+class Scenario:
+    owner: Actor
+    analyst: Actor
+    viewer: Actor
+    outsider: Actor
+    other_owner: Actor
+    project_id: str
+    target_member_id: str
+    world: World
+
+
+@pytest.fixture
+def scenario(world: World) -> Scenario:
+    owner, analyst, viewer = world.actor("owner"), world.actor("analyst"), world.actor("viewer")
+    outsider, other_owner = world.actor("outsider"), world.actor("otherowner")
+    world.user("newcomer")
+    target = world.user("target")
+
+    project_id = owner.post("/api/projects", json={"name": "P"}).json()["id"]
+    for who, role in [(analyst, "analyst"), (viewer, "viewer"), (None, "viewer")]:
+        email = who.user.email if who else target.email
+        r = owner.post(f"/api/projects/{project_id}/members", json={"email": email, "role": role})
+        assert r.status_code == 201
+    assert other_owner.post("/api/projects", json={"name": "Q"}).status_code == 201
+
+    return Scenario(
+        owner, analyst, viewer, outsider, other_owner, project_id, str(target.id), world
+    )
+
+
+def _call(s: Scenario, caller: str, route: Route, project_id: str | None = None):  # type: ignore[no-untyped-def]
+    path = route.path.format(p=project_id or s.project_id, m=s.target_member_id)
+    if caller == "anonymous":
+        return s.world.client().request(route.method, path, json=route.body)
+    actor: Actor = {
+        "outsider": s.outsider,
+        "other_project_owner": s.other_owner,
+        "viewer": s.viewer,
+        "analyst": s.analyst,
+        "owner": s.owner,
+    }[caller]
+    return actor.client.request(route.method, path, json=route.body, headers=actor.headers())
+
+
+def _expected(caller: str, route: Route) -> int:
+    if caller == "anonymous":
+        return 401
+    if caller in ("outsider", "other_project_owner"):
+        return 404
+    role = ProjectRole(caller)
+    return route.ok_status if role.at_least(route.min_role) else 403
+
+
+@pytest.mark.parametrize("caller", CALLERS)
+@pytest.mark.parametrize("route", ROUTES, ids=lambda r: f"{r.method} {r.path}")
+def test_authorization_matrix(scenario: Scenario, route: Route, caller: str) -> None:
+    resp = _call(scenario, caller, route)
+    assert resp.status_code == _expected(caller, route), resp.text
+
+
+@pytest.mark.parametrize("route", ROUTES, ids=lambda r: f"{r.method} {r.path}")
+def test_non_member_cannot_distinguish_existing_from_missing(
+    scenario: Scenario, route: Route
+) -> None:
+    real = _call(scenario, "outsider", route)
+    missing = _call(scenario, "outsider", route, project_id=str(uuid.uuid4()))
+    assert real.status_code == missing.status_code == 404
+    assert real.json() == missing.json()
+
+
+@pytest.mark.parametrize("route", ROUTES, ids=lambda r: f"{r.method} {r.path}")
+def test_denied_requests_do_not_mutate(scenario: Scenario, route: Route) -> None:
+    before = scenario.owner.get(f"/api/projects/{scenario.project_id}/members").json()
+    project_before = scenario.owner.get(f"/api/projects/{scenario.project_id}").json()
+    for caller in ("anonymous", "outsider", "viewer", "analyst"):
+        if _expected(caller, route) >= 400:
+            _call(scenario, caller, route)
+    assert scenario.owner.get(f"/api/projects/{scenario.project_id}/members").json() == before
+    assert scenario.owner.get(f"/api/projects/{scenario.project_id}").json() == project_before
+
+
+def test_list_shows_only_member_projects(scenario: Scenario) -> None:
+    outsider_view = scenario.outsider.get("/api/projects").json()
+    assert outsider_view == []
+    other_view = {p["name"] for p in scenario.other_owner.get("/api/projects").json()}
+    assert other_view == {"Q"}
+    viewer_view = scenario.viewer.get("/api/projects").json()
+    assert [(p["name"], p["my_role"]) for p in viewer_view] == [("P", "viewer")]
+
+
+def test_removed_member_loses_access_immediately(scenario: Scenario) -> None:
+    path = f"/api/projects/{scenario.project_id}"
+    assert scenario.viewer.get(path).status_code == 200
+    resp = scenario.owner.delete(f"{path}/members/{scenario.viewer.id}")
+    assert resp.status_code == 204
+    assert scenario.viewer.get(path).status_code == 404
+
+
+def test_every_project_route_is_in_matrix(scenario: Scenario) -> None:
+    covered = {
+        (r.method, r.path.replace("{p}", "{project_id}").replace("{m}", "{user_id}"))
+        for r in ROUTES
+    }
+    # The OpenAPI schema lists every mounted operation regardless of router nesting.
+    actual = {
+        (method.upper(), path)
+        for path, operations in scenario.world.app.openapi()["paths"].items()
+        if "{project_id}" in path
+        for method in operations
+    }
+    assert actual, "no project-scoped routes discovered; route discovery is broken"
+    assert actual == covered, (
+        f"missing from matrix: {actual - covered}; stale in matrix: {covered - actual}"
+    )

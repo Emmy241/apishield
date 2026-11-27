@@ -1,6 +1,6 @@
 # APIShield Threat Model
 
-Version 0.1 (M0). Review it at every milestone. A control only counts as **Implemented** once a test proves it; anything else is marked **Planned** with the milestone that delivers it.
+Version 0.2 (M1). Review it at every milestone. A control only counts as **Implemented** once a test proves it; anything else is marked **Planned** with the milestone that delivers it.
 
 ## System and trust boundaries
 
@@ -34,15 +34,19 @@ API credentials of synthetic test identities; imported specs; scan results and e
 | T6 | Information leakage via error responses | Safe 500 body with request ID only; validation errors omit input values; readiness returns ok/fail only | Implemented M0 |
 | T7 | Weak or default secrets in deployment | Startup rejects short, low-variety or placeholder secret keys; compose refuses to start without DB credentials | Implemented M0 |
 | T8 | Clickjacking, MIME sniffing, script injection in UI (Tampering) | CSP, `X-Frame-Options: DENY`, `nosniff` on api and web; lint rule bans `dangerouslySetInnerHTML` | Implemented M0 (headers + lint); stored-XSS tests Planned M4 |
-| T9 | Cross-project data access (Information disclosure) | Membership-scoped repositories; 404 on unseen resources; negative authz matrix | Planned M1 |
-| T10 | Session theft / CSRF (Spoofing) | HttpOnly SameSite=Strict cookie; CSRF token; lint rule bans localStorage/sessionStorage; Secure cookies enforced in production | Partial M0 (config rule + lint); Planned M1 |
-| T11 | Brute-force login (Spoofing) | Rate limit per IP+username; Argon2id | Planned M1 |
+| T9 | Cross-project data access (Information disclosure) | `require_project_role` resolves role from the membership table only; non-members get 404 identical to a missing ID; request models forbid unknown fields | Implemented M1 (`test_authz_matrix.py`: 7 routes × 6 caller types, existence-oracle test, route-coverage guard; mutation-tested) |
+| T10 | Session theft / CSRF (Spoofing) | Opaque 256-bit token in an HttpOnly, SameSite=Strict, Path=/api cookie; only its SHA-256 is stored; CSRF token = HMAC(secret, session) on every unsafe method; Origin allowlist; no browser storage (lint rule + test) | Implemented M1 (`test_auth.py`) |
+| T11 | Brute-force login and password spraying (Spoofing) | Sliding-window limits of 5/min per (IP, email) and 30/min per IP, applied before password check; Argon2id; nginx overwrites `X-Forwarded-For` | Implemented M1 (`test_auth.py`; spoofed-XFF check in compose e2e) |
+| T18 | User enumeration via login | Identical 401 body for unknown, wrong-password and inactive accounts; dummy Argon2 verify for unknown emails | Implemented M1 |
+| T19 | Session fixation / replay after logout | New token on every login, presented token destroyed; logout deletes the server-side row; idle (30 min) and absolute (8 h) expiry | Implemented M1 |
+| T20 | Audit trail tampering (Repudiation) | Database triggers reject UPDATE, DELETE and TRUNCATE on `audit_events`; no FKs, so history outlives deleted users/projects | Implemented M1 (`test_audit.py`); see limitations for DB-owner bypass |
+| T21 | Ownerless projects / privilege lock-out | Last owner cannot be demoted or removed; owner rows locked during the check to prevent races | Implemented M1 (`test_projects.py`) |
 | T12 | Malicious OpenAPI input: size, YAML alias bombs, deep nesting (DoS) | Streaming size cap, alias/depth limits, endpoint cap | Planned M2 |
 | T13 | Excessive traffic against target (DoS) | Request budget, concurrency cap, timeouts | Planned M4 |
 | T14 | Log injection / request-ID spoofing (Tampering) | Incoming `X-Request-ID` accepted only if `[A-Za-z0-9-]{8,64}`; JSON log encoding | Implemented M0 |
 | T15 | Container breakout / lateral movement | Non-root users, read-only root FS, `cap_drop: ALL`, `no-new-privileges`; only web publishes a port, on 127.0.0.1 | Implemented M0 (config); image scan via Trivy in CI |
 | T16 | Vulnerable dependencies | Lockfiles; OSV-Scanner and Trivy in CI | Implemented M0 (CI job; not yet run) |
-| T17 | Repudiation of sensitive actions | Append-only audit events with actor and correlation ID | Planned M1 |
+| T17 | Repudiation of sensitive actions | Audit events for login success/failure, logout, user creation, project create/update and member add/role change/remove, each with actor, project, request ID and redacted details | Implemented M1 (`test_audit.py`) |
 
 ## Assumptions
 

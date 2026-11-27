@@ -1,0 +1,4 @@
+# Reviewed false positives (fake test fixtures, not credentials). Each entry pins one finding
+# in one commit; new findings are still reported. Reviewed 2026-11-27.
+8ff7bac52535eae29de05a997c287c8cffbeac5d:api/tests/conftest.py:generic-api-key:13
+8ff7bac52535eae29de05a997c287c8cffbeac5d:api/tests/unit/test_redaction.py:jwt:7

@@ -96,7 +96,12 @@ def test_log_extras_are_redacted(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_docs_disabled_in_production(fake_db: FakeDatabase) -> None:
     app = create_app(
-        make_settings(app_env=AppEnv.PRODUCTION, session_cookie_secure=True), database=fake_db
+        make_settings(
+            app_env=AppEnv.PRODUCTION,
+            session_cookie_secure=True,
+            allowed_origins=["https://apishield.example"],
+        ),
+        database=fake_db,
     )
     with TestClient(app) as c:
         assert c.get("/api/docs").status_code == 404

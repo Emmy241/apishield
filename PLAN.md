@@ -1,6 +1,6 @@
 # APIShield — Architecture & Implementation Plan
 
-Status: **M0 complete locally: Compose stack and PostgreSQL integration tests verified on 2026-11-27. CI pipeline not yet run (needs a GitHub repo). Next: M1.**
+Status: **M1 complete locally (2026-11-27): API, web and compose e2e checks pass. CI result for M1 pending push. Next: M2.**
 Scope: MVP only, as defined in `SPEC.md`. Roadmap weeks 1–3.
 Rule: build and test one milestone at a time. A milestone is done only when its exit tests pass and its report has been written (files changed, behaviour, tests run, results, known gaps, next task).
 

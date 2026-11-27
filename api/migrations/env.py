@@ -3,6 +3,7 @@
 from alembic import context
 from sqlalchemy import create_engine
 
+import app.models  # noqa: F401  (registers tables on Base.metadata)
 from app.config import load_settings
 from app.db import Base
 

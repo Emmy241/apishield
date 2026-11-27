@@ -1,37 +1,155 @@
 /**
- * Typed API client. Same-origin only: the session cookie (from M1) is sent automatically
- * and is HttpOnly, so no token ever touches JavaScript or browser storage.
+ * Typed API client. Same-origin only: the session cookie is HttpOnly and sent by the browser,
+ * so no session token ever touches JavaScript. The CSRF token is held in memory only (never
+ * in localStorage/sessionStorage) and attached to state-changing requests.
  */
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
+    readonly detail: string,
     readonly requestId: string | null,
+    readonly retryAfter: number | null = null,
   ) {
-    super(`API request failed with status ${status}`);
+    super(detail);
     this.name = "ApiError";
   }
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-export async function apiGet<T>(path: `/api/${string}`, signal?: AbortSignal): Promise<T> {
-  const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
-  const resp = await fetch(path, {
-    method: "GET",
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-  });
-  const body: unknown = await resp.json().catch(() => null);
-  // /readyz returns a typed body with 503; let callers read it.
-  if (!resp.ok && !(resp.status === 503 && body !== null)) {
-    throw new ApiError(resp.status, resp.headers.get("x-request-id"));
-  }
-  return body as T;
+let csrfToken: string | null = null;
+let onUnauthenticated: (() => void) | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
 }
+
+/** Called when any request returns 401 (session expired or revoked). */
+export function setUnauthenticatedHandler(handler: (() => void) | null): void {
+  onUnauthenticated = handler;
+}
+
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
+
+function describe(body: unknown, status: number): string {
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) return "Some fields are invalid. Check the form and try again.";
+  }
+  return `Request failed (${status})`;
+}
+
+async function request<T>(
+  method: Method,
+  path: `/api/${string}`,
+  body?: unknown,
+  options: { signal?: AbortSignal; allowStatus?: number[]; skipAuthHandler?: boolean } = {},
+): Promise<T> {
+  const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
+  const resp = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+  });
+
+  if (resp.status === 204) return undefined as T;
+  const data: unknown = await resp.json().catch(() => null);
+  if (resp.ok || options.allowStatus?.includes(resp.status)) return data as T;
+
+  if (resp.status === 401 && !options.skipAuthHandler) onUnauthenticated?.();
+  const retry = resp.headers.get("retry-after");
+  throw new ApiError(
+    resp.status,
+    describe(data, resp.status),
+    resp.headers.get("x-request-id"),
+    retry ? Number(retry) : null,
+  );
+}
+
+export const api = {
+  get: <T>(path: `/api/${string}`, signal?: AbortSignal) =>
+    request<T>("GET", path, undefined, signal ? { signal } : {}),
+  post: <T>(path: `/api/${string}`, body?: unknown) => request<T>("POST", path, body),
+  patch: <T>(path: `/api/${string}`, body: unknown) => request<T>("PATCH", path, body),
+  delete: (path: `/api/${string}`) => request<undefined>("DELETE", path),
+  raw: request,
+};
+
+/** Kept for the readiness probe, which returns a typed body with 503. */
+export function apiGet<T>(path: `/api/${string}`, signal?: AbortSignal): Promise<T> {
+  return request<T>("GET", path, undefined, {
+    allowStatus: [503],
+    skipAuthHandler: true,
+    ...(signal ? { signal } : {}),
+  });
+}
+
+// --- API types (mirror app/schemas.py) ---------------------------------------------------
+
+export type ProjectRole = "viewer" | "analyst" | "owner";
 
 export interface Readiness {
   status: "ready" | "unavailable";
   checks: Record<string, "ok" | "fail">;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface SessionInfo {
+  user: User;
+  csrf_token: string;
+  expires_at: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  description: string;
+  is_demo: boolean;
+  created_at: string;
+  my_role: ProjectRole;
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: ProjectRole;
+  added_at: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  occurred_at: string;
+  actor_user_id: string | null;
+  action: string;
+  outcome: "success" | "denied" | "failure";
+  resource_type: string | null;
+  resource_id: string | null;
+  request_id: string | null;
+  details: Record<string, unknown>;
+}
+
+export function formatTimestamp(iso: string): string {
+  // dateStyle/timeStyle cannot be combined with timeZoneName (throws), so list fields.
+  return new Date(iso).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
 }

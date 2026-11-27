@@ -30,9 +30,40 @@ request
 * `app/db.py`: SQLAlchemy 2 engine (`hide_parameters=True`, connect timeout) and declarative `Base` with a naming convention for Alembic.
 * `migrations/`: Alembic. The URL comes from validated settings and is never stored in `alembic.ini`.
 
+## Accounts, projects and audit (M1)
+
+```
+request ─▶ require_allowed_origin   unsafe methods: Origin must be in APISHIELD_ALLOWED_ORIGINS
+        ─▶ get_auth_context         cookie → SHA-256 → sessions row; idle/absolute expiry;
+                                    unsafe methods: X-CSRF-Token == HMAC(secret, session token)
+        ─▶ require_project_role(r)  membership row for (path project_id, user) with role ≥ r;
+                                    no row → 404, lower role → 403
+        ─▶ router → service → audit.record() in the same transaction
+```
+
+| Table | Notes |
+|---|---|
+| `users` | Unique on `lower(email)`; Argon2id hash; `is_active` |
+| `sessions` | `token_hash` (SHA-256), `last_seen_at` (updated at most once a minute), `expires_at` |
+| `projects` | `is_demo` flag for seeded data; not client-settable |
+| `project_members` | `(project_id, user_id)` unique; role `viewer` < `analyst` < `owner` |
+| `audit_events` | No FKs; UPDATE/DELETE/TRUNCATE blocked by triggers (migration 0002) |
+
+| Endpoint | Guard |
+|---|---|
+| `POST /api/auth/login` | Origin allowlist, rate limit |
+| `POST /api/auth/logout`, `GET /api/auth/session` | Session (+CSRF on POST) |
+| `GET/POST /api/projects` | Session; list shows memberships only; creator becomes owner |
+| `GET /api/projects/{id}`, `GET …/members` | Viewer |
+| `PATCH /api/projects/{id}`, `POST/PATCH/DELETE …/members`, `GET …/audit` | Owner |
+
+Accounts come from the operator CLI (`app/cli.py`): `create-user` (password prompted, never taken as an argument) and `seed-demo` (random passwords, printed once).
+
 ## Frontend (M0)
 
 App shell: a 240px sidebar that collapses below `lg`, a top bar with breadcrumb and environment badge, and a skip link. Unbuilt nav sections render disabled with their milestone. The Overview page shows live readiness from `/api/readyz` with loading, error and loaded states. `src/api/client.ts` makes same-origin, timeout-bounded `fetch` calls.
+
+M1 adds `AuthProvider`, which resolves the session on load, keeps the CSRF token in memory, and returns to sign-in with an explanation on any 401. It also adds the Login page, the Projects list (create form, demo label, role), and Project detail: members with role changes and removal behind a confirmation dialog, plus an audit trail that only owners can see. Routing uses `react-router`; nginx serves `index.html` for deep links.
 
 ## Decisions
 
