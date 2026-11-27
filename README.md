@@ -2,7 +2,7 @@
 
 APIShield is a local-first workbench that imports OpenAPI definitions, inventories endpoints and runs bounded security checks against explicitly registered and authorised test environments. By default it targets only a bundled, deliberately vulnerable lab API.
 
-> **Status: M0 (foundation).** This milestone delivers the platform skeleton only. See [PLAN.md](PLAN.md) for milestones and [docs/limitations.md](docs/limitations.md) for current gaps.
+> **Status: M1 (accounts, projects, isolation).** Sign-in, projects with owner/analyst/viewer roles, and an audit trail. API import and scanning arrive in M2–M4. See [PLAN.md](PLAN.md) for milestones and [docs/limitations.md](docs/limitations.md) for current gaps.
 
 ## Quick start (Docker)
 
@@ -12,9 +12,17 @@ cp .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose up -d --build
 curl http://127.0.0.1:8080/api/readyz   # {"status":"ready","checks":{"database":"ok"}}
+
+# Create synthetic demo accounts. Passwords are random and printed ONCE.
+docker compose run --rm api python -m app.cli seed-demo
+
+# Or create your own account (password is prompted, never passed as an argument)
+docker compose run --rm api python -m app.cli create-user --email you@example.local --name "You"
 ```
 
-Open http://127.0.0.1:8080. Only the web container publishes a port, and only on localhost.
+Open http://127.0.0.1:8080 and sign in. Only the web container publishes a port, and only on localhost. If you open the UI on a different host or port, add it to `APISHIELD_ALLOWED_ORIGINS`.
+
+The demo seed creates an owner, analyst and viewer on one project, plus an **outsider** who owns a separate project. Sign in as the outsider to see project isolation: the other project doesn't exist for that account.
 
 ## Local development (no Docker)
 

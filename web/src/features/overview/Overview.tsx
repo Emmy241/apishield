@@ -26,7 +26,7 @@ export function Overview() {
     <>
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Overview</h1>
       <p className="mt-1 text-sm text-muted">
-        Platform status. Projects, scans and findings become available in later milestones.
+        Platform status. API definitions, scans and findings arrive in later milestones.
       </p>
 
       <section

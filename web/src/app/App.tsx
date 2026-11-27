@@ -1,9 +1,47 @@
 import { useState } from "react";
+import { NavLink, Route, Routes, useLocation } from "react-router";
+import { Button } from "../components/Button";
+import { EmptyState } from "../components/States";
+import { AuthProvider, useAuth } from "../features/auth/AuthProvider";
+import { LoginPage } from "../features/auth/LoginPage";
 import { Overview } from "../features/overview/Overview";
+import { ProjectDetailPage } from "../features/projects/ProjectDetailPage";
+import { ProjectsPage } from "../features/projects/ProjectsPage";
 import { NAV_ITEMS } from "./navigation";
 
 export function App() {
+  return (
+    <AuthProvider>
+      <AuthGate />
+    </AuthProvider>
+  );
+}
+
+function AuthGate() {
+  const { state } = useAuth();
+  if (state.status === "loading") {
+    return (
+      <div role="status" className="p-6 text-sm text-muted">
+        Checking your session…
+      </div>
+    );
+  }
+  if (state.status === "anonymous") return <LoginPage reason={state.reason} />;
+  return <Shell />;
+}
+
+function crumbFor(pathname: string): string {
+  if (pathname.startsWith("/projects/")) return "Projects / Project";
+  if (pathname.startsWith("/projects")) return "Projects";
+  if (pathname === "/") return "Overview";
+  return "Not found";
+}
+
+function Shell() {
+  const { state, logout } = useAuth();
+  const location = useLocation();
   const [navOpen, setNavOpen] = useState(false);
+  const user = state.status === "authenticated" ? state.user : null;
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
@@ -15,6 +53,7 @@ export function App() {
       </a>
 
       <aside
+        id="primary-nav"
         className={`${navOpen ? "block" : "hidden"} bg-nav text-white lg:block`}
         aria-label="Primary"
       >
@@ -22,8 +61,19 @@ export function App() {
         <nav>
           <ul className="space-y-0.5 px-2 pb-4">
             {NAV_ITEMS.map((item) => (
-              <li key={item.id}>
-                {item.milestone ? (
+              <li key={item.label}>
+                {item.to ? (
+                  <NavLink
+                    to={item.to}
+                    end={item.to === "/"}
+                    onClick={() => setNavOpen(false)}
+                    className={({ isActive }) =>
+                      `block rounded-sm px-3 py-2 text-sm ${isActive ? "bg-nav-hover font-medium text-white" : "text-white/80 hover:bg-nav-hover hover:text-white"}`
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                ) : (
                   <span
                     aria-disabled="true"
                     className="flex items-center justify-between rounded-sm px-3 py-2 text-sm text-white/45"
@@ -31,14 +81,6 @@ export function App() {
                     {item.label}
                     <span className="text-xs">Planned · {item.milestone}</span>
                   </span>
-                ) : (
-                  <a
-                    href={`#${item.id}`}
-                    aria-current="page"
-                    className="block rounded-sm bg-nav-hover px-3 py-2 text-sm font-medium text-white"
-                  >
-                    {item.label}
-                  </a>
                 )}
               </li>
             ))}
@@ -47,27 +89,43 @@ export function App() {
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="flex items-center justify-between gap-4 border-b border-border bg-surface px-4 py-3 sm:px-6">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
               className="rounded-sm border border-border px-2 py-1 text-sm lg:hidden"
               aria-expanded={navOpen}
+              aria-controls="primary-nav"
               onClick={() => setNavOpen((open) => !open)}
             >
               Menu
             </button>
             <nav aria-label="Breadcrumb" className="text-sm text-muted">
-              APIShield / <span className="text-ink">Overview</span>
+              APIShield / <span className="text-ink">{crumbFor(location.pathname)}</span>
             </nav>
           </div>
-          <span className="rounded-sm border border-accent/40 bg-accent-soft px-2 py-0.5 text-xs font-medium text-warning">
-            Local environment
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="rounded-sm border border-accent/40 bg-accent-soft px-2 py-0.5 text-xs font-medium text-warning">
+              Local environment
+            </span>
+            {user && (
+              <span className="hidden text-sm sm:inline" title={user.email}>
+                {user.display_name}
+              </span>
+            )}
+            <Button variant="secondary" onClick={() => void logout()}>
+              Sign out
+            </Button>
+          </div>
         </header>
 
         <main id="main" className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-          <Overview />
+          <Routes>
+            <Route path="/" element={<Overview />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+            <Route path="*" element={<EmptyState title="Page not found" />} />
+          </Routes>
         </main>
       </div>
     </div>

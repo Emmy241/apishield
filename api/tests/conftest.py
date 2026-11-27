@@ -10,7 +10,7 @@ from app.db import Database
 from app.main import create_app
 
 # Random-looking test value; never used outside tests.
-TEST_SECRET = "t3st-Q8vZ1mK4pR7xW2nB5yL9dF6hJ0cS3gA"
+TEST_SECRET = "t3st-Q8vZ1mK4pR7xW2nB5yL9dF6hJ0cS3gA"  # gitleaks:allow - fake test-only key
 TEST_DB_URL = "postgresql+psycopg://apishield:pw@127.0.0.1:1/apishield"
 
 

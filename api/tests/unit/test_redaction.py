@@ -4,7 +4,7 @@ import pytest
 
 from app.security.redaction import REDACTED, redact, redact_text
 
-JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJlLXZhbHVl"
+JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJlLXZhbHVl"  # gitleaks:allow (fake)
 
 
 @pytest.mark.parametrize(

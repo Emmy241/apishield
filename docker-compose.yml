@@ -34,7 +34,9 @@ services:
     restart: unless-stopped
 
   migrate:
-    build: ./api
+    # Same image as `api` (built once by the api service).
+    image: apishield-api:local
+    pull_policy: never
     command: ["alembic", "upgrade", "head"]
     <<: [*api-env, *hardening]
     depends_on:
@@ -44,6 +46,7 @@ services:
 
   api:
     build: ./api
+    image: apishield-api:local
     <<: [*api-env, *hardening]
     depends_on:
       db: { condition: service_healthy }
@@ -53,12 +56,14 @@ services:
 
   target-lab:
     build: ./target-lab
+    image: apishield-target-lab:local
     <<: *hardening
     networks: [lab]
     restart: unless-stopped
 
   web:
     build: ./web
+    image: apishield-web:local
     <<: *hardening
     depends_on:
       api: { condition: service_healthy }
