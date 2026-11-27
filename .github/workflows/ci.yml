@@ -1,0 +1,153 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: nothing here writes to the repository or needs secrets.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.10"
+  PNPM_VERSION: "9.15.4"
+
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: api } }
+    services:
+      postgres:
+        image: postgres:17.2-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: apishield_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d apishield_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      CI: "true"
+      TEST_DATABASE_URL: postgresql+psycopg://ci:ci-only-password@127.0.0.1:5432/apishield_test
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v5
+        with: { version: "${{ env.UV_VERSION }}" }
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy app tests
+      - run: uv run pytest
+
+  target-lab:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: target-lab } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@v5
+        with: { version: "${{ env.UV_VERSION }}" }
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy app tests
+      - run: uv run pytest
+
+  web:
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Gitleaks (full history)
+        run: >-
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2
+          git /repo --redact --verbose --exit-code 1
+
+  sast:
+    runs-on: ubuntu-24.04
+    container: semgrep/semgrep:1.99.0
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: >-
+          semgrep scan --error --metrics=off
+          --config p/python --config p/typescript --config p/react
+          --config p/dockerfile --config p/secrets
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: OSV-Scanner (uv.lock, pnpm-lock.yaml)
+        run: >-
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v1.9.1
+          --recursive /src
+
+  containers:
+    runs-on: ubuntu-24.04
+    needs: [api, target-lab, web]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Generate throwaway .env (clean-clone path)
+        run: |
+          cp .env.example .env
+          pw=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
+          key=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|; s|^APISHIELD_SECRET_KEY=.*|APISHIELD_SECRET_KEY=${key}|" .env
+      - run: docker compose build
+      - run: docker compose up -d
+      - name: Wait for readiness through the web proxy
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/api/readyz; then exit 0; fi
+            sleep 2
+          done
+          docker compose ps; docker compose logs --no-color; exit 1
+      - name: Network isolation - api reaches target-lab; target-lab has no egress
+        run: |
+          docker compose exec -T api python -c \
+            "import urllib.request; urllib.request.urlopen('http://target-lab:8000/healthz', timeout=3)"
+          if docker compose exec -T target-lab python -c \
+            "import urllib.request; urllib.request.urlopen('https://example.com', timeout=5)"; then
+            echo "target-lab must not have internet egress"; exit 1
+          fi
+          if docker compose exec -T web wget -q -T 3 -O /dev/null http://target-lab:8000/healthz; then
+            echo "web must not reach target-lab"; exit 1
+          fi
+      - name: Trivy image scan (HIGH/CRITICAL, fixable)
+        run: |
+          for image in apishield-api apishield-target-lab apishield-web; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 \
+              image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$image"
+          done
+      - if: always()
+        run: docker compose down -v

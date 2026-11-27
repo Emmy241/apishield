@@ -1,0 +1,57 @@
+# APIShield — API Security Assessment Workbench
+
+APIShield is a local-first workbench that imports OpenAPI definitions, inventories endpoints and runs bounded security checks against explicitly registered and authorised test environments. By default it targets only a bundled, deliberately vulnerable lab API.
+
+> **Status: M0 (foundation).** This milestone delivers the platform skeleton only. See [PLAN.md](PLAN.md) for milestones and [docs/limitations.md](docs/limitations.md) for current gaps.
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env
+# Fill POSTGRES_PASSWORD and APISHIELD_SECRET_KEY, e.g.:
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+docker compose up -d --build
+curl http://127.0.0.1:8080/api/readyz   # {"status":"ready","checks":{"database":"ok"}}
+```
+
+Open http://127.0.0.1:8080. Only the web container publishes a port, and only on localhost.
+
+## Local development (no Docker)
+
+Requires [uv](https://docs.astral.sh/uv/) and pnpm 9.
+
+```bash
+# API (Python 3.12, installed by uv)
+cd api
+uv sync
+uv run pytest                     # unit tests; integration tests need TEST_DATABASE_URL
+uv run ruff check . && uv run ruff format --check . && uv run mypy app tests
+
+# Integration tests against PostgreSQL
+TEST_DATABASE_URL=postgresql+psycopg://user:pass@127.0.0.1:5432/apishield_test uv run pytest
+
+# Target lab
+cd ../target-lab && uv sync && uv run pytest
+
+# Web
+cd ../web
+pnpm install
+pnpm dev                          # proxies /api to 127.0.0.1:8000
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+```
+
+## Security posture
+
+* [Threat model](docs/threat-model.md): each control is marked Implemented or Planned
+* [Architecture](docs/architecture.md) and [ADRs](docs/adr/)
+* Only synthetic data. Never point APIShield at systems you aren't authorised to test.
+
+## Repository layout
+
+```
+api/          FastAPI app, Alembic migrations, tests
+target-lab/   Deliberately vulnerable local fixture API (internal network only)
+web/          React + TypeScript + Vite + Tailwind UI
+docs/         Shared standards, threat model, architecture, ADRs, wireframes, limitations
+.github/      CI: lint, types, tests, Gitleaks, Semgrep, OSV-Scanner, Trivy, compose smoke test
+```
