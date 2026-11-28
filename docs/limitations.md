@@ -10,6 +10,9 @@ This is a living list, updated every milestone.
 * **nginx still sends `Server: nginx`.** `server_tokens off` hides the version, but removing the header itself needs a third-party module.
 * **The integration suite takes about 2 minutes,** because every test user is hashed with production-strength Argon2id. This is deliberate: tests use real hashing parameters.
 
+* **Image builds aren't byte-for-byte reproducible.** Runtime stages run `apt-get upgrade` or `apk upgrade` so that distro security fixes published after the base image are applied. Two builds on different days can therefore contain different package versions. The Trivy gate in CI checks whichever result is built.
+* **The web image uses nginx mainline (1.31.x), not stable.** As of 2026-11-28, the stable 1.30.6 image carried 6 fixed HIGH/CRITICAL CVEs (HTTP/2, HTTP/3, mail, resolver, TLS). None is reachable in this config, but they fail the Trivy gate, and no fixed stable image had been published yet. Return to stable once one ships.
+
 ## Carried over from M0
 * **Third-party GitHub Actions are pinned by version tag, not commit SHA.** Pin them by SHA (for example with Dependabot or `pinact`) once the repository is on GitHub.
 * **Container base images are pinned by tag, not digest.**
