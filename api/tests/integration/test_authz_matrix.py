@@ -30,7 +30,7 @@ pytestmark = pytest.mark.integration
 @dataclass(frozen=True)
 class Route:
     method: str
-    path: str  # {p} = project id, {m} = target member's user id, {d} = definition id
+    path: str  # {p} project, {m} member user, {d} definition, {e} environment, {i} identity
     min_role: ProjectRole
     ok_status: int
     body: dict[str, Any] | None = None
@@ -62,7 +62,28 @@ ROUTES = [
     Route("GET", "/api/projects/{p}/definitions", ProjectRole.VIEWER, 200),
     Route("GET", "/api/projects/{p}/definitions/{d}", ProjectRole.VIEWER, 200),
     Route("GET", "/api/projects/{p}/definitions/{d}/endpoints", ProjectRole.VIEWER, 200),
+    Route(
+        "POST",
+        "/api/projects/{p}/environments",
+        ProjectRole.OWNER,
+        201,
+        {"label": "Fixed", "base_url": "http://target-lab:8000/fixed", "confirm_authorised": True},
+    ),
+    Route("GET", "/api/projects/{p}/environments", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/environments/{e}", ProjectRole.VIEWER, 200),
+    Route("POST", "/api/projects/{p}/environments/{e}/check", ProjectRole.ANALYST, 200),
+    Route(
+        "POST",
+        "/api/projects/{p}/environments/{e}/identities",
+        ProjectRole.OWNER,
+        201,
+        {"label": "Matrix", "role_label": "user", "username": "bob", "password": "pw-matrix-1"},
+    ),
+    Route("GET", "/api/projects/{p}/environments/{e}/identities", ProjectRole.VIEWER, 200),
+    Route("DELETE", "/api/projects/{p}/environments/{e}/identities/{i}", ProjectRole.OWNER, 204),
 ]
+
+SNAPSHOT_SUFFIXES = ("", "/members", "/definitions", "/environments")
 
 CALLERS = ["anonymous", "outsider", "other_project_owner", "viewer", "analyst", "owner"]
 
@@ -77,6 +98,8 @@ class Scenario:
     project_id: str
     target_member_id: str
     definition_id: str
+    environment_id: str
+    identity_id: str
     world: World
 
 
@@ -99,6 +122,20 @@ def scenario(world: World) -> Scenario:
         headers={**owner.headers(), "Content-Type": "application/yaml"},
     )
     assert r.status_code == 201, r.text
+    env = owner.post(
+        f"/api/projects/{project_id}/environments",
+        json={
+            "label": "Vuln",
+            "base_url": "http://target-lab:8000/vuln",
+            "confirm_authorised": True,
+        },
+    )
+    assert env.status_code == 201, env.text
+    ident = owner.post(
+        f"/api/projects/{project_id}/environments/{env.json()['id']}/identities",
+        json={"label": "Alice", "role_label": "user", "username": "alice", "password": "pw-a-1"},
+    )
+    assert ident.status_code == 201, ident.text
 
     return Scenario(
         owner,
@@ -109,12 +146,20 @@ def scenario(world: World) -> Scenario:
         project_id,
         str(target.id),
         r.json()["id"],
+        env.json()["id"],
+        ident.json()["id"],
         world,
     )
 
 
 def _call(s: Scenario, caller: str, route: Route, project_id: str | None = None):  # type: ignore[no-untyped-def]
-    path = route.path.format(p=project_id or s.project_id, m=s.target_member_id, d=s.definition_id)
+    path = route.path.format(
+        p=project_id or s.project_id,
+        m=s.target_member_id,
+        d=s.definition_id,
+        e=s.environment_id,
+        i=s.identity_id,
+    )
     kwargs: dict[str, Any] = (
         {"content": route.raw, "headers": {"Content-Type": route.content_type}}
         if route.raw is not None
@@ -162,15 +207,11 @@ def test_non_member_cannot_distinguish_existing_from_missing(
 @pytest.mark.parametrize("route", ROUTES, ids=lambda r: f"{r.method} {r.path}")
 def test_denied_requests_do_not_mutate(scenario: Scenario, route: Route) -> None:
     base = f"/api/projects/{scenario.project_id}"
-    snapshot = [
-        scenario.owner.get(base + suffix).json() for suffix in ("", "/members", "/definitions")
-    ]
+    snapshot = [scenario.owner.get(base + suffix).json() for suffix in SNAPSHOT_SUFFIXES]
     for caller in ("anonymous", "outsider", "viewer", "analyst"):
         if _expected(caller, route) >= 400:
             _call(scenario, caller, route)
-    assert [
-        scenario.owner.get(base + suffix).json() for suffix in ("", "/members", "/definitions")
-    ] == snapshot
+    assert [scenario.owner.get(base + suffix).json() for suffix in SNAPSHOT_SUFFIXES] == snapshot
 
 
 def test_list_shows_only_member_projects(scenario: Scenario) -> None:
@@ -196,7 +237,9 @@ def test_every_project_route_is_in_matrix(scenario: Scenario) -> None:
             r.method,
             r.path.replace("{p}", "{project_id}")
             .replace("{m}", "{user_id}")
-            .replace("{d}", "{definition_id}"),
+            .replace("{d}", "{definition_id}")
+            .replace("{e}", "{environment_id}")
+            .replace("{i}", "{identity_id}"),
         )
         for r in ROUTES
     }

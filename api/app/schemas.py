@@ -5,9 +5,17 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StrictBool,
+    StringConstraints,
+    field_validator,
+)
 
 from app.models import AuditOutcome, ProjectRole
 
@@ -142,3 +150,81 @@ class EndpointOut(BaseModel):
     security: list[list[str]]
     auth: str
     deprecated: bool
+
+
+class EnvironmentCreate(StrictModel):
+    label: Name
+    base_url: str = Field(min_length=1, max_length=2000)
+    # Must be the JSON boolean `true` (strict: 1, "yes", "true" are refused). Registering a
+    # target is an explicit authorisation decision.
+    confirm_authorised: StrictBool
+
+    @field_validator("confirm_authorised")
+    @classmethod
+    def _must_confirm(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("You must confirm you are authorised to test this target")
+        return value
+
+
+class EnvironmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    project_id: uuid.UUID
+    label: str
+    base_url: str
+    host: str
+    is_demo: bool
+    authorised_by: uuid.UUID | None
+    authorised_at: datetime
+    authorisation_statement: str
+    last_check_at: datetime | None
+    last_check_result: str | None
+    last_check_reason: str | None
+    last_check_http_status: int | None
+    last_check_latency_ms: int | None
+    created_at: datetime
+
+
+class EnvironmentWithProject(EnvironmentOut):
+    project_name: str
+
+
+class EnvironmentCheckOut(BaseModel):
+    result: Literal["reachable", "unreachable", "blocked"]
+    reason: str | None
+    http_status: int | None
+    latency_ms: int | None
+    checked_at: datetime
+
+
+class IdentityCreate(StrictModel):
+    # role_label pattern accepts upper case: pydantic checks it before to_lower.
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    role_label: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[A-Za-z0-9_-]{1,50}$"),
+    ]
+    username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    password: SecretStr = Field(min_length=1, max_length=1024)
+
+
+class IdentityOut(BaseModel):
+    """Deliberately has no secret field. ``has_secret`` only confirms one is stored."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    environment_id: uuid.UUID
+    label: str
+    role_label: str
+    username: str
+    created_at: datetime
+    has_secret: bool = True
+
+
+class EgressSettingsOut(BaseModel):
+    target_host_allowlist: list[str]
+    max_spec_bytes: int
+    egress_connect_timeout_seconds: float
+    egress_read_timeout_seconds: float
+    egress_max_response_bytes: int

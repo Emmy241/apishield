@@ -2,6 +2,14 @@
 
 This is a living list, updated every milestone.
 
+## As of M3
+* **Rotating `APISHIELD_SECRET_KEY` makes stored test-identity secrets undecryptable.** They must be re-entered. There is no key-versioning or re-encryption tool yet.
+* **Test identities can't be edited.** To change a password, delete the identity and add it again.
+* **Environments can't be deleted or edited yet.** The same dry-run and confirmation requirement applies as for definitions.
+* **The connectivity check is a single `GET` of the base URL.** Any HTTP response counts as reachable (the lab's base path returns 404), so it proves connectivity, not that the target is healthy.
+* **The egress client connects to the first validated address only.** There is no failover across multiple DNS answers.
+* **All three lab users share `TARGET_LAB_PASSWORD`.** The lab is synthetic and internal-only, and its state resets when it restarts.
+
 ## As of M2
 * **Validation is structural, not full JSON-Schema validation of the OpenAPI specification.** The importer checks what the inventory depends on: version, info, paths, operations and the security shape. A document can pass and still contain errors that a full validator would report. `openapi-spec-validator` was deliberately not used, because its reference resolution can fetch remote URLs (see T2).
 * **Duplicate keys in YAML or JSON are accepted silently;** the last value wins, as in the standard parsers.

@@ -15,6 +15,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -197,3 +198,61 @@ class ApiEndpoint(Base):
     __table_args__ = (
         UniqueConstraint("definition_id", "method", "path", name="uq_api_endpoints_operation"),
     )
+
+
+class Environment(Base):
+    """A scan target the project owner has registered and confirmed authorisation for.
+    ``host`` must be on the operator's allowlist at registration and at every request."""
+
+    __tablename__ = "environments"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = mapped_column(String(120), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(2000), nullable=False)
+    host: Mapped[str] = mapped_column(String(253), nullable=False)
+    is_demo: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    authorised_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    authorised_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    authorisation_statement: Mapped[str] = mapped_column(String(500), nullable=False)
+    last_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_check_result: Mapped[str | None] = mapped_column(String(20))
+    last_check_reason: Mapped[str | None] = mapped_column(String(40))
+    last_check_http_status: Mapped[int | None] = mapped_column()
+    last_check_latency_ms: Mapped[int | None] = mapped_column()
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (UniqueConstraint("project_id", "base_url", name="uq_environments_url"),)
+
+
+class TestIdentity(Base):
+    """Synthetic credentials for one environment. ``secret_ciphertext`` is Fernet-encrypted
+    and is never returned by the API or written to logs."""
+
+    __tablename__ = "test_identities"
+    __test__ = False  # not a pytest test class
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    environment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("environments.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    role_label: Mapped[str] = mapped_column(String(50), nullable=False)
+    username: Mapped[str] = mapped_column(String(200), nullable=False)
+    secret_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (UniqueConstraint("environment_id", "label", name="uq_test_identities_label"),)
+
+    def __repr__(self) -> str:  # never include the ciphertext
+        return f"TestIdentity(id={self.id}, label={self.label!r})"

@@ -16,13 +16,16 @@ import os
 import secrets
 import sys
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from app.config import load_settings
+from app.config import Settings, load_settings
 from app.db import Database
-from app.models import ProjectMember, ProjectRole, User
+from app.models import Environment, Project, ProjectMember, ProjectRole, User
+from app.security.crypto import SecretBox
 from app.security.passwords import PasswordPolicyError
 from app.services import auth as auth_service
+from app.services import environments as environment_service
 from app.services import projects as project_service
 
 DEMO_USERS = [
@@ -55,9 +58,68 @@ def create_user_cmd(db: DbSession, email: str, name: str) -> int:
     return 0
 
 
-def seed_demo_cmd(db: DbSession) -> int:
+DEMO_PROJECT = "Demo: Target Lab assessment"
+DEMO_ENVIRONMENTS = [
+    ("Target lab (vulnerable)", "http://target-lab:8000/vuln"),
+    ("Target lab (fixed)", "http://target-lab:8000/fixed"),
+]
+DEMO_IDENTITIES = [("Alice", "user", "alice"), ("Bob", "user", "bob"), ("Carol", "admin", "carol")]
+
+
+def seed_demo_environments(db: DbSession, settings: Settings) -> None:
+    """Idempotent: registers the bundled target lab (vulnerable + fixed) in the demo project
+    as the default scan target, plus lab identities when TARGET_LAB_PASSWORD is available."""
+    owner = auth_service.find_user_by_email(db, DEMO_USERS[0][0])
+    project = db.scalar(select(Project).where(Project.name == DEMO_PROJECT, Project.is_demo))
+    if owner is None or project is None:
+        return
+    lab_password = os.environ.get("TARGET_LAB_PASSWORD", "")
+    box = SecretBox(settings.secret_key.get_secret_value())
+    for label, url in DEMO_ENVIRONMENTS:
+        env = db.scalar(
+            select(Environment).where(
+                Environment.project_id == project.id, Environment.base_url == url
+            )
+        )
+        if env is None:
+            try:
+                env = environment_service.register(
+                    db,
+                    actor=owner,
+                    project=project,
+                    label=label,
+                    base_url=url,
+                    allowlist=settings.target_host_allowlist,
+                    is_demo=True,
+                )
+            except environment_service.InvalidTargetError:
+                print(f"Skipped {label}: target-lab is not on APISHIELD_TARGET_HOST_ALLOWLIST.")
+                continue
+            print(f"Registered demo environment: {label} ({url})")
+        if not lab_password:
+            continue
+        for id_label, role, username in DEMO_IDENTITIES:
+            try:
+                environment_service.create_identity(
+                    db,
+                    actor=owner,
+                    env=env,
+                    box=box,
+                    label=id_label,
+                    role_label=role,
+                    username=username,
+                    secret=lab_password,
+                )
+            except environment_service.DuplicateError:
+                continue
+    if not lab_password:
+        print("TARGET_LAB_PASSWORD not set: demo test identities were not created.")
+
+
+def seed_demo_cmd(db: DbSession, settings: Settings) -> int:
     if auth_service.find_user_by_email(db, DEMO_USERS[0][0]) is not None:
-        print("Demo data already present; nothing changed. (Passwords were shown at first seed.)")
+        print("Demo accounts already present (passwords were shown at first seed).")
+        seed_demo_environments(db, settings)
         return 0
 
     created: dict[str, User] = {}
@@ -73,7 +135,7 @@ def seed_demo_cmd(db: DbSession) -> int:
     project = project_service.create(
         db,
         owner=owner,
-        name="Demo: Target Lab assessment",
+        name=DEMO_PROJECT,
         description="Synthetic demo project for the bundled target lab.",
         is_demo=True,
     )
@@ -98,6 +160,7 @@ def seed_demo_cmd(db: DbSession) -> int:
         is_demo=True,
     )
     print("Created demo projects. The outsider account cannot see the owner's project.")
+    seed_demo_environments(db, settings)
     return 0
 
 
@@ -110,12 +173,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("seed-demo", help="create synthetic demo accounts and projects")
     args = parser.parse_args(argv)
 
-    database = Database(load_settings())
+    settings = load_settings()
+    database = Database(settings)
     try:
         with database.session_factory() as db:
             if args.command == "create-user":
                 return create_user_cmd(db, args.email, args.name)
-            return seed_demo_cmd(db)
+            return seed_demo_cmd(db, settings)
     finally:
         database.dispose()
 

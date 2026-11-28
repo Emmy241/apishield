@@ -198,6 +198,66 @@ export interface Endpoint {
   deprecated: boolean;
 }
 
+export type CheckResult = "reachable" | "unreachable" | "blocked";
+
+export interface Environment {
+  id: string;
+  project_id: string;
+  label: string;
+  base_url: string;
+  host: string;
+  is_demo: boolean;
+  authorised_by: string | null;
+  authorised_at: string;
+  authorisation_statement: string;
+  last_check_at: string | null;
+  last_check_result: CheckResult | null;
+  last_check_reason: string | null;
+  last_check_http_status: number | null;
+  last_check_latency_ms: number | null;
+  created_at: string;
+}
+
+export interface EnvironmentWithProject extends Environment {
+  project_name: string;
+}
+
+export interface EnvironmentCheck {
+  result: CheckResult;
+  reason: string | null;
+  http_status: number | null;
+  latency_ms: number | null;
+  checked_at: string;
+}
+
+export interface TestIdentity {
+  id: string;
+  environment_id: string;
+  label: string;
+  role_label: string;
+  username: string;
+  created_at: string;
+  has_secret: boolean;
+}
+
+export interface EgressSettings {
+  target_host_allowlist: string[];
+  max_spec_bytes: number;
+  egress_connect_timeout_seconds: number;
+  egress_read_timeout_seconds: number;
+  egress_max_response_bytes: number;
+}
+
+/** Host of a URL as the server will see it, or null if unparseable. */
+export function hostOf(url: string): string | null {
+  try {
+    const u = new URL(url.trim());
+    return u.hostname.toLowerCase().replace(/\.$/, "") || null;
+  } catch {
+    return null;
+  }
+}
+
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;

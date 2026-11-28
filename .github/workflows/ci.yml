@@ -122,7 +122,8 @@ jobs:
           cp .env.example .env
           pw=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
           key=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
-          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|; s|^APISHIELD_SECRET_KEY=.*|APISHIELD_SECRET_KEY=${key}|" .env
+          lab=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|; s|^APISHIELD_SECRET_KEY=.*|APISHIELD_SECRET_KEY=${key}|; s|^TARGET_LAB_PASSWORD=.*|TARGET_LAB_PASSWORD=${lab}|" .env
       - run: docker compose build
       - run: docker compose up -d
       - name: Wait for readiness through the web proxy

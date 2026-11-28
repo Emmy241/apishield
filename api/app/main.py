@@ -14,7 +14,9 @@ from app.config import AppEnv, Settings, get_settings
 from app.db import Database
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import auth, definitions, health, projects
+from app.routers import auth, definitions, environments, health, projects
+from app.security.crypto import SecretBox
+from app.security.egress import EgressPolicy, EgressSettings, Resolver, SafeHttpClient
 from app.services.auth import LoginLimiter
 
 log = logging.getLogger("apishield")
@@ -22,7 +24,11 @@ log = logging.getLogger("apishield")
 API_PREFIX = "/api"
 
 
-def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    database: Database | None = None,
+    resolver: Resolver | None = None,
+) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
     db = database or Database(settings)
@@ -31,6 +37,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("startup", extra={"app_env": settings.app_env.value})
         yield
+        http.close()
         db.dispose()
 
     show_docs = settings.app_env is not AppEnv.PRODUCTION
@@ -45,6 +52,18 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.settings = settings
     app.state.db = db
     app.state.login_limiter = LoginLimiter(settings.login_attempts_per_minute)
+    app.state.secret_box = SecretBox(settings.secret_key.get_secret_value())
+    # The only outbound HTTP client for scan targets. `resolver` is injectable for tests.
+    http = SafeHttpClient(
+        EgressPolicy(allowed_hosts=frozenset(settings.target_host_allowlist)),
+        resolver,
+        EgressSettings(
+            connect_timeout=settings.egress_connect_timeout_seconds,
+            read_timeout=settings.egress_read_timeout_seconds,
+            max_response_bytes=settings.egress_max_response_bytes,
+        ),
+    )
+    app.state.http = http
 
     @app.exception_handler(RequestValidationError)
     async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -57,5 +76,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(projects.router, prefix=API_PREFIX)
     app.include_router(definitions.router, prefix=API_PREFIX)
+    app.include_router(environments.router, prefix=API_PREFIX)
     app.add_middleware(RequestContextMiddleware)
     return app

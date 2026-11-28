@@ -11,6 +11,7 @@ import {
 } from "../../api/client";
 import { useResource } from "../../api/useResource";
 import { DefinitionsSection } from "../definitions/DefinitionsSection";
+import { EnvironmentsSection } from "../environments/EnvironmentsSection";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -39,6 +40,7 @@ export function ProjectDetailPage() {
         {p.description || "No description."} · Your role: <RoleBadge role={p.my_role} />
       </p>
       <DefinitionsSection project={p} />
+      <EnvironmentsSection project={p} />
       <MembersSection project={p} canManage={isOwner} />
       {isOwner && <AuditSection projectId={p.id} />}
     </>

@@ -62,9 +62,14 @@ def database(migrated: Database) -> Database:
     return migrated
 
 
+def no_network_resolver(host: str, port: int) -> list[str]:
+    """Default for integration tests: no test may reach the real network by accident."""
+    raise OSError("network disabled in integration tests")
+
+
 @pytest.fixture
 def app(pg_settings: Settings, database: Database) -> FastAPI:
-    return create_app(pg_settings, database=database)
+    return create_app(pg_settings, database=database, resolver=no_network_resolver)
 
 
 @dataclass

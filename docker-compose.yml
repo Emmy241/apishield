@@ -58,6 +58,9 @@ services:
     build: ./target-lab
     image: apishield-target-lab:local
     <<: *hardening
+    # Only its own variable: the lab never sees the API's secrets.
+    environment:
+      TARGET_LAB_PASSWORD: ${TARGET_LAB_PASSWORD:?set TARGET_LAB_PASSWORD in .env}
     networks: [lab]
     restart: unless-stopped
 

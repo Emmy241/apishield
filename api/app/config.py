@@ -7,6 +7,7 @@ pydantic's default error text includes the raw input (which may be a secret).
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Literal
@@ -14,6 +15,10 @@ from typing import Annotated, Literal
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+_HOSTNAME = re.compile(
+    r"(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*"
+)
+_IPV4ISH = re.compile(r"[0-9.]+")
 _PLACEHOLDER_MARKERS = ("change-me", "changeme", "replace-me", "example", "secret-key")
 
 
@@ -56,6 +61,35 @@ class Settings(BaseSettings):
 
     # OpenAPI import (threat model T12). Hard ceiling 10 MB; nginx allows 3 MB.
     max_spec_bytes: int = Field(default=2_000_000, ge=10_000, le=10_000_000)
+
+    # Scan targets (threat model T1/T2). Hostnames only; exact match. Set by the operator in
+    # the environment and never editable through the UI or API.
+    target_host_allowlist: Annotated[list[str], NoDecode] = ["target-lab"]
+    egress_connect_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
+    egress_read_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    egress_max_response_bytes: int = Field(default=1_000_000, ge=1_000, le=10_000_000)
+
+    @field_validator("target_host_allowlist", mode="before")
+    @classmethod
+    def _split_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [v.strip() for v in value.split(",") if v.strip()]
+        return value
+
+    @field_validator("target_host_allowlist")
+    @classmethod
+    def _valid_hosts(cls, value: list[str]) -> list[str]:
+        out = []
+        for host in value:
+            h = host.strip().lower().rstrip(".")
+            if not _HOSTNAME.fullmatch(h):
+                raise ValueError("entries must be plain hostnames (no scheme, port, path or *)")
+            if _IPV4ISH.fullmatch(h):
+                raise ValueError("entries must be hostnames, not IP addresses")
+            if h in ("localhost", "metadata", "metadata.google.internal"):
+                raise ValueError(f"'{h}' may not be allowlisted")
+            out.append(h)
+        return out
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

@@ -79,6 +79,24 @@ POST /api/projects/{id}/definitions   (analyst+, CSRF; raw JSON/YAML body)
   * `GET /api/definitions` lists definitions across the caller's projects.
   * `GET /api/projects/{id}/definitions[/{def}[/endpoints]]` needs viewer access.
 
+## Environments, egress and identities (M3)
+
+```
+owner registers env ─▶ normalise URL (http/https, no userinfo/query, host ∈ allowlist)
+                     ─▶ strict confirm_authorised: true ─▶ statement (actor, time, host) + audit
+analyst "check" ─▶ SafeHttpClient (ADR-003) ─▶ GET base_url ─▶ reachable | unreachable | blocked
+owner adds identity ─▶ SecretBox (Fernet, HKDF key from APISHIELD_SECRET_KEY) ─▶ ciphertext only
+```
+
+| Endpoint | Guard |
+|---|---|
+| `POST /api/projects/{id}/environments`, `POST/DELETE …/{env}/identities[/{ident}]` | Owner |
+| `POST …/environments/{env}/check` | Analyst |
+| `GET …/environments[/{env}[/identities]]` | Viewer (identities without secrets) |
+| `GET /api/environments`, `GET /api/settings/egress` | Signed in |
+
+**Target lab:** `/vuln` and `/fixed` expose the same API as the M2 contract fixture. A test asserts the two route sets match. `/vuln` carries one weakness per planned check: BOLA, role boundary, mass assignment, data exposure and no rate limiting. `/fixed` corrects each one. `/lab/stats` and `/lab/reset` support scan-budget tests in M4. The lab receives only `TARGET_LAB_PASSWORD`, never the API's secrets.
+
 ## Frontend (M0)
 
 App shell: a 240px sidebar that collapses below `lg`, a top bar with breadcrumb and environment badge, and a skip link. Unbuilt nav sections render disabled with their milestone. The Overview page shows live readiness from `/api/readyz` with loading, error and loaded states. `src/api/client.ts` makes same-origin, timeout-bounded `fetch` calls.
@@ -89,3 +107,4 @@ M1 adds `AuthProvider`, which resolves the session on load, keeps the CSRF token
 
 * [ADR-001](adr/001-in-process-scan-worker.md): in-process scan worker, no Celery/Redis
 * [ADR-002](adr/002-cookie-sessions.md): server-side cookie sessions with CSRF, no browser bearer tokens
+* [ADR-003](adr/003-pinned-egress-client.md): one outbound HTTP client with DNS pinning

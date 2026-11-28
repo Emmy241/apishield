@@ -2,13 +2,13 @@
 
 APIShield is a local-first workbench that imports OpenAPI definitions, inventories endpoints and runs bounded security checks against explicitly registered and authorised test environments. By default it targets only a bundled, deliberately vulnerable lab API.
 
-> **Status: M2 (OpenAPI import and inventory).** Sign-in, projects with roles, an audit trail, and safe import of OpenAPI 3.x documents (JSON/YAML, up to 2 MB) into an endpoint inventory. Test environments and scanning arrive in M3–M4. See [PLAN.md](PLAN.md) for milestones and [docs/limitations.md](docs/limitations.md) for current gaps.
+> **Status: M3 (environments and safe egress).** Sign-in, projects with roles, an audit trail, safe OpenAPI import with an endpoint inventory, a bundled vulnerable/fixed target lab, allowlisted environment registration with recorded authorisation, a DNS-pinned outbound client, and encrypted test identities. Scanning arrives in M4. See [PLAN.md](PLAN.md) for milestones and [docs/limitations.md](docs/limitations.md) for current gaps.
 
 ## Quick start (Docker)
 
 ```bash
 cp .env.example .env
-# Fill POSTGRES_PASSWORD and APISHIELD_SECRET_KEY, e.g.:
+# Fill POSTGRES_PASSWORD, APISHIELD_SECRET_KEY and TARGET_LAB_PASSWORD, e.g.:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose up -d --build
 curl http://127.0.0.1:8080/api/readyz   # {"status":"ready","checks":{"database":"ok"}}
@@ -22,7 +22,7 @@ docker compose run --rm api python -m app.cli create-user --email you@example.lo
 
 Open http://127.0.0.1:8080 and sign in. Only the web container publishes a port, and only on localhost. If you open the UI on a different host or port, add it to `APISHIELD_ALLOWED_ORIGINS`.
 
-The demo seed creates an owner, analyst and viewer on one project, plus an **outsider** who owns a separate project. Sign in as the outsider to see project isolation: the other project doesn't exist for that account.
+The demo seed creates an owner, analyst and viewer on one project, plus an **outsider** who owns a separate project. It also registers the bundled target lab (`/vuln` and `/fixed`) as the demo project's environments, with alice, bob and carol as test identities. Re-running `seed-demo` adds anything missing without changing existing accounts. Sign in as the outsider to see project isolation: the other project doesn't exist for that account.
 
 ## Local development (no Docker)
 
