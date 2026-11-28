@@ -116,7 +116,7 @@ class UnauthenticatedAccess:
                 continue  # nothing declared to enforce
             t = PlannedTest(ep.method, ep.path)
             if ep.method not in SAFE_METHODS:
-                t.skip_reason = "state-changing method not exercised by the baseline profile"
+                t.skip_reason = "state-changing method not exercised by this check"
             elif _path_params(ep):
                 t.skip_reason = "requires path parameter values (not inferred by this check)"
             elif _required_non_path(ep):

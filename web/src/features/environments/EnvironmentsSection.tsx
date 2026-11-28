@@ -177,6 +177,7 @@ function RegisterEnvironment({
   const confirmId = useId();
   const [label, setLabel] = useState("");
   const [baseUrl, setBaseUrl] = useState("http://target-lab:8000/vuln");
+  const [loginPath, setLoginPath] = useState("/auth/login");
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -193,6 +194,7 @@ function RegisterEnvironment({
       await api.post(`/api/projects/${projectId}/environments`, {
         label: label.trim(),
         base_url: baseUrl.trim(),
+        ...(loginPath.trim() ? { login_path: loginPath.trim() } : {}),
         confirm_authorised: confirmed,
       });
       onRegistered();
@@ -217,6 +219,13 @@ function RegisterEnvironment({
         value={baseUrl}
         onChange={setBaseUrl}
         hint={`Allowlisted hosts: ${allowlist.length ? allowlist.join(", ") : "loading…"}. The allowlist is set by the operator and cannot be changed here.`}
+      />
+      <TextField
+        label="Login path (optional)"
+        value={loginPath}
+        onChange={setLoginPath}
+        maxLength={200}
+        hint='Relative to the base URL. Scans POST {"username", "password"} here to get a bearer token for test identities. Leave empty if the target has none.'
       />
       {host && egress.kind === "ok" && !allowlisted && (
         <Alert tone="warning">

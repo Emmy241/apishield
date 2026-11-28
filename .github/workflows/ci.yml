@@ -13,9 +13,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Third-party actions are pinned to full commit SHAs and tool images to digests (the tag is
+# kept in a comment for readability); Dependabot proposes updates (.github/dependabot.yml).
 env:
   UV_VERSION: "0.13.10"
   PNPM_VERSION: "9.15.4"
+  SCHEMATHESIS_VERSION: "4.34.4"
+  IMG_POSTGRES: postgres:17.2-alpine@sha256:7e5df973a74872482e320dcbdeb055e178d6f42de0558b083892c50cda833c96
+  IMG_GITLEAKS: zricethezav/gitleaks:v8.21.2@sha256:0e99e8821643ea5b235718642b93bb32486af9c8162c8b8731f7cbdc951a7f46
+  IMG_OSV: ghcr.io/google/osv-scanner:v1.9.1@sha256:36dea1baa2b34df3ee911d712e6a774eff04cc8b25789e0e6837d40759afaeab
+  IMG_TRIVY: aquasec/trivy:0.57.1@sha256:5c59e08f980b5d4d503329773480fcea2c9bdad7e381d846fbf9f2ecb8050f6b
 
 jobs:
   api:
@@ -23,7 +30,7 @@ jobs:
     defaults: { run: { working-directory: api } }
     services:
       postgres:
-        image: postgres:17.2-alpine
+        image: postgres:17.2-alpine@sha256:7e5df973a74872482e320dcbdeb055e178d6f42de0558b083892c50cda833c96
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci-only-password
@@ -36,9 +43,9 @@ jobs:
       CI: "true"
       TEST_DATABASE_URL: postgresql+psycopg://ci:ci-only-password@127.0.0.1:5432/apishield_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with: { version: "${{ env.UV_VERSION }}" }
       - run: uv sync --frozen
       - run: uv run ruff check .
@@ -50,9 +57,9 @@ jobs:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: target-lab } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with: { version: "${{ env.UV_VERSION }}" }
       - run: uv sync --frozen
       - run: uv run ruff check .
@@ -64,11 +71,11 @@ jobs:
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: web } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with: { version: "${{ env.PNPM_VERSION }}" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: web/.nvmrc
           cache: pnpm
@@ -83,18 +90,16 @@ jobs:
   secrets:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, persist-credentials: false }
       - name: Gitleaks (full history)
-        run: >-
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2
-          git /repo --redact --verbose --exit-code 1
+        run: docker run --rm -v "$PWD:/repo" "$IMG_GITLEAKS" git /repo --redact --verbose --exit-code 1
 
   sast:
     runs-on: ubuntu-24.04
-    container: semgrep/semgrep:1.99.0
+    container: semgrep/semgrep:1.99.0@sha256:ae27024c16f7848cdbfd49c24ed0b78b13f13b85fcd7b87c679aaa8b0c0dce98
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
       - run: >-
           semgrep scan --error --metrics=off
@@ -104,26 +109,26 @@ jobs:
   dependencies:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
       - name: OSV-Scanner (uv.lock, pnpm-lock.yaml)
-        run: >-
-          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v1.9.1
-          --recursive /src
+        run: docker run --rm -v "$PWD:/src" "$IMG_OSV" --recursive /src
 
   containers:
     runs-on: ubuntu-24.04
     needs: [api, target-lab, web]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
       - name: Generate throwaway .env (clean-clone path)
         run: |
           cp .env.example .env
-          pw=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
-          key=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
-          lab=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))")
-          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|; s|^APISHIELD_SECRET_KEY=.*|APISHIELD_SECRET_KEY=${key}|; s|^TARGET_LAB_PASSWORD=.*|TARGET_LAB_PASSWORD=${lab}|" .env
+          gen() { python3 -c "import secrets; print(secrets.token_urlsafe($1))"; }
+          sed -i \
+            -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(gen 24)|" \
+            -e "s|^APISHIELD_SECRET_KEY=.*|APISHIELD_SECRET_KEY=$(gen 48)|" \
+            -e "s|^TARGET_LAB_PASSWORD=.*|TARGET_LAB_PASSWORD=$(gen 24)|" \
+            -e "s|^APISHIELD_APP_DB_PASSWORD=.*|APISHIELD_APP_DB_PASSWORD=$(gen 24)|" .env
       - run: docker compose build
       - run: docker compose up -d
       - name: Wait for readiness through the web proxy
@@ -144,10 +149,78 @@ jobs:
           if docker compose exec -T web wget -q -T 3 -O /dev/null http://target-lab:8000/healthz; then
             echo "web must not reach target-lab"; exit 1
           fi
+      - name: Least privilege - the API's DB role cannot alter the audit trail
+        run: |
+          docker compose exec -T api python -c "
+          import os, sys
+          from sqlalchemy import create_engine, text
+          e = create_engine(os.environ['APISHIELD_DATABASE_URL'])
+          for stmt in ('DELETE FROM audit_events', 'TRUNCATE audit_events',
+                       'ALTER TABLE audit_events DISABLE TRIGGER ALL'):
+              try:
+                  with e.begin() as c:
+                      c.execute(text(stmt))
+              except Exception:
+                  continue
+              sys.exit(f'allowed: {stmt}')
+          print('runtime role refused all audit tampering')"
+      - name: Create an owner account for the browser smoke test
+        run: |
+          E2E_PASSWORD=$(python3 -c "import secrets; print(secrets.token_urlsafe(18))")
+          echo "::add-mask::$E2E_PASSWORD"
+          echo "E2E_PASSWORD=$E2E_PASSWORD" >> "$GITHUB_ENV"
+          echo "E2E_LAB_PASSWORD=$(grep '^TARGET_LAB_PASSWORD=' .env | cut -d= -f2-)" >> "$GITHUB_ENV"
+          docker compose run --rm -T -e APISHIELD_NEW_USER_PASSWORD="$E2E_PASSWORD" api \
+            python -m app.cli create-user --email e2e@ci.apishield.local --name "CI E2E"
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Playwright smoke journey (real stack via nginx)
+        working-directory: web
+        env:
+          E2E_EMAIL: e2e@ci.apishield.local
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-traces
+          path: web/test-results
+          retention-days: 7
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with: { version: "${{ env.UV_VERSION }}" }
+      - name: Schemathesis - fuzz APIShield's own API for server errors
+        run: |
+          read -r COOKIE CSRF < <(python3 - <<'PY'
+          import json, os, urllib.request, http.cookiejar
+          jar = http.cookiejar.CookieJar()
+          opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+          req = urllib.request.Request(
+              "http://127.0.0.1:8080/api/auth/login",
+              data=json.dumps({"email": "e2e@ci.apishield.local",
+                               "password": os.environ["E2E_PASSWORD"]}).encode(),
+              headers={"Content-Type": "application/json", "Origin": "http://127.0.0.1:8080"})
+          body = json.load(opener.open(req))
+          print(next(c.value for c in jar if c.name == "apishield_session"), body["csrf_token"])
+          PY
+          )
+          echo "::add-mask::$COOKIE"; echo "::add-mask::$CSRF"
+          uvx --from "schemathesis==${SCHEMATHESIS_VERSION}" schemathesis run \
+            http://127.0.0.1:8080/api/openapi.json --url http://127.0.0.1:8080 \
+            -c not_a_server_error -n 25 --generation-deterministic --request-timeout 10 \
+            --exclude-path-regex "/api/auth/(logout|login)" \
+            -H "Cookie: apishield_session=$COOKIE" -H "X-CSRF-Token: $CSRF" \
+            -H "Origin: http://127.0.0.1:8080"
       - name: Trivy image scan (HIGH/CRITICAL, fixable)
         run: |
           for image in apishield-api:local apishield-target-lab:local apishield-web:local; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.57.1 \
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$IMG_TRIVY" \
               image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$image"
           done
       - if: always()

@@ -124,8 +124,20 @@ describe("environment registration", () => {
     expect(bodyOf("POST /api/projects/p1/environments")).toEqual({
       label: "Lab",
       base_url: "http://target-lab:8000/vuln",
+      login_path: "/auth/login",
       confirm_authorised: true,
     });
+  });
+
+  it("omits the login path when cleared", async () => {
+    routes["POST /api/projects/p1/environments"] = () => ({ status: 201, body: ENV });
+    const { user, form } = await openForm();
+    await user.type(within(form).getByLabelText(/^Label/), "Lab");
+    await user.clear(within(form).getByLabelText(/Login path/));
+    await user.click(within(form).getByLabelText(/I confirm I am authorised/));
+    await user.click(within(form).getByRole("button", { name: "Register environment" }));
+    await waitFor(() => expect(bodyOf("POST /api/projects/p1/environments")).toBeDefined());
+    expect(bodyOf("POST /api/projects/p1/environments")).not.toHaveProperty("login_path");
   });
 
   it("blocks non-allowlisted hosts before submitting", async () => {

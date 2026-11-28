@@ -12,6 +12,7 @@ export default defineConfig({
   build: { sourcemap: false },
   test: {
     environment: "jsdom",
+    include: ["src/**/*.test.{ts,tsx}"], // e2e/ is Playwright, not Vitest
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
   },

@@ -12,3 +12,8 @@ dist/
 coverage/
 *.log
 *.tsbuildinfo
+
+# Test and fuzzing artifacts
+test-results/
+playwright-report/
+.schemathesis/

@@ -2,6 +2,12 @@
 
 This is a living list, updated every milestone.
 
+## As of M7 (release)
+* **Application base images are pinned by tag, not digest.** Builds also apply OS security updates, so they aren't byte-for-byte reproducible. CI tool images *are* pinned by digest.
+* **Schemathesis checks for server errors only,** and can't reach deeper states it can't create IDs for (it reports "missing test data" for those operations). Authorization is covered by the dedicated matrix instead.
+* **The Playwright smoke test covers one end-to-end journey in Chromium.** It isn't a cross-browser or visual-regression suite.
+* **nginx still sends `Server: nginx`** (without a version).
+
 ## As of M6
 * **Reports are generated on demand from current records.** If a definition's title or an environment's label changes later, a newly generated report shows the new value. Reports aren't stored or signed.
 * **Comparison matches findings by fingerprint** (`check|method|path`), not by response content. A finding that changes character on the same operation counts as persisting.
@@ -42,7 +48,7 @@ This is a living list, updated every milestone.
 
 ## As of M1
 * **The login rate limiter is in memory, per process.** It assumes the single uvicorn worker the stack runs. Restarting the API resets the counters, and multiple workers would each keep their own. Move it to PostgreSQL or Redis before scaling out.
-* **The database owner can bypass the audit triggers.** The app connects as the role that owns the tables, so it could run `ALTER TABLE … DISABLE TRIGGER`. The triggers stop accidental and application-level tampering, not a compromised database account. A separate least-privilege runtime role with `INSERT`/`SELECT` only on `audit_events` is planned for M7 hardening.
+* ~~The database owner can bypass the audit triggers.~~ Resolved in M7: the API now uses a least-privilege role (ADR-004). Someone holding the *owner* credentials can still alter history; protect those credentials and back up the audit table.
 * **There is no account self-service.** Password reset, password change and MFA aren't implemented. Operators create accounts with `python -m app.cli create-user`.
 * **The audit trail shows actor IDs, not names,** and has no pagination beyond the latest 500 events.
 * **nginx still sends `Server: nginx`.** `server_tokens off` hides the version, but removing the header itself needs a third-party module.
@@ -52,7 +58,7 @@ This is a living list, updated every milestone.
 * **The web image uses nginx mainline (1.31.x), not stable.** As of 2026-11-28, the stable 1.30.6 image carried 6 fixed HIGH/CRITICAL CVEs (HTTP/2, HTTP/3, mail, resolver, TLS). None is reachable in this config, but they fail the Trivy gate, and no fixed stable image had been published yet. Return to stable once one ships.
 
 ## Carried over from M0
-* **Third-party GitHub Actions are pinned by version tag, not commit SHA.** Pin them by SHA (for example with Dependabot or `pinact`) once the repository is on GitHub.
+* ~~Third-party GitHub Actions were pinned by version tag.~~ Resolved in M7: pinned to commit SHAs, CI tool images to digests, with Dependabot updates.
 * **Container base images are pinned by tag, not digest.**
 * **ESLint is held at 9.x** because `eslint-plugin-jsx-a11y` does not yet support ESLint 10. ESLint 9 is past end of support; upgrade when the plugin does.
 * **Redaction is pattern-based.** It reduces the risk of leaks but cannot guarantee that a secret in an unfamiliar format will be caught. The primary control is not logging payloads at all.

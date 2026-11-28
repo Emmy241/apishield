@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | `web` | nginx-unprivileged + Vite build | app | `127.0.0.1:8080` | Serves SPA, proxies `/api/` to `api`, sets CSP and security headers |
 | `api` | python 3.12-slim + uv venv | app, lab | none | FastAPI app factory `app.main:create_app` |
-| `migrate` | same as api | app | none | One-shot `alembic upgrade head`; `api` waits for it to succeed |
+| `migrate` | same as api | app | none | One-shot, as the DB **owner**: `alembic upgrade head`, then provisions the least-privilege runtime role; `api` waits for it |
 | `db` | postgres 17 | app | none | Named volume `db-data` |
 | `target-lab` | python 3.12-slim | lab (internal) | none | Skeleton only (`/healthz`); vuln/fixed routes in M3 |
 
@@ -143,3 +143,4 @@ M1 adds `AuthProvider`, which resolves the session on load, keeps the CSRF token
 * [ADR-001](adr/001-in-process-scan-worker.md): in-process scan worker thread, no Celery/Redis
 * [ADR-002](adr/002-cookie-sessions.md): server-side cookie sessions with CSRF, no browser bearer tokens
 * [ADR-003](adr/003-pinned-egress-client.md): one outbound HTTP client with DNS pinning
+* [ADR-004](adr/004-least-privilege-db-role.md): separate owner and runtime database roles

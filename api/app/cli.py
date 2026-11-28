@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from app.config import Settings, load_settings
 from app.db import Database
+from app.db_roles import RoleConfigError, provision_app_role
 from app.models import Environment, Project, ProjectMember, ProjectRole, User
 from app.security.crypto import SecretBox
 from app.security.passwords import PasswordPolicyError
@@ -165,6 +166,18 @@ def seed_demo_cmd(db: DbSession, settings: Settings) -> int:
     return 0
 
 
+def provision_app_role_cmd(database: Database) -> int:
+    role = os.environ.get("APISHIELD_APP_DB_USER", "apishield_app")
+    password = os.environ.get("APISHIELD_APP_DB_PASSWORD", "")
+    try:
+        provision_app_role(database.engine, role, password)
+    except RoleConfigError as exc:
+        print(f"Could not provision runtime role: {exc}", file=sys.stderr)
+        return 1
+    print(f"Runtime database role '{role}' provisioned (least privilege).")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -172,6 +185,10 @@ def main(argv: list[str] | None = None) -> int:
     cu.add_argument("--email", required=True)
     cu.add_argument("--name", required=True)
     sub.add_parser("seed-demo", help="create synthetic demo accounts and projects")
+    sub.add_parser(
+        "provision-app-role",
+        help="create/update the least-privilege runtime DB role (run as the DB owner)",
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -180,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
         with database.session_factory() as db:
             if args.command == "create-user":
                 return create_user_cmd(db, args.email, args.name)
+            if args.command == "provision-app-role":
+                return provision_app_role_cmd(database)
             return seed_demo_cmd(db, settings)
     finally:
         database.dispose()

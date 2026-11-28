@@ -6,6 +6,7 @@ import json
 import uuid
 
 import pytest
+from markdown_it import MarkdownIt
 from sqlalchemy import func, select, update
 
 from app.models import ApiDefinition, Finding, ScanResult
@@ -104,7 +105,9 @@ def test_markdown_is_a_safe_download(setup: Setup) -> None:
     assert resp.headers["content-disposition"].startswith("attachment;")
     assert resp.headers["x-content-type-options"] == "nosniff"
     md = resp.text
-    assert "<script>" not in md and "](javascript" not in md
+    assert "<script>" not in md
+    rendered = MarkdownIt("commonmark", {"html": True}).enable("table").render(md)
+    assert "<script" not in rendered and 'href="javascript' not in rendered
     assert "&lt;script&gt;" in md
     assert md.startswith("# APIShield scan report:")
     for heading in (

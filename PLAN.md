@@ -1,6 +1,6 @@
 # APIShield — Architecture & Implementation Plan
 
-Status: **M1–M5 merged. M6 complete locally (2026-11-28): API, web and compose e2e checks pass; CI pending PR. Next: M7.**
+Status: **M1–M6 merged. M7 (release hardening) complete locally (2026-11-28); CI pending PR. All acceptance criteria met: see docs/acceptance.md.**
 Scope: MVP only, as defined in `SPEC.md`. Roadmap weeks 1–3.
 Rule: build and test one milestone at a time. A milestone is done only when its exit tests pass and its report has been written (files changed, behaviour, tests run, results, known gaps, next task).
 

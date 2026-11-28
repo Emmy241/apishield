@@ -195,15 +195,21 @@ def build_report(
 
 # --- Markdown ------------------------------------------------------------------------------
 
-_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|>~])")
+# Characters with inline meaning. Brackets cover links and images ("![x](y)" needs "[");
+# "|" would split table cells. Block markers (#, -, +, >, "1.") only matter at the start of a
+# line, and newlines are collapsed, so those are escaped only when the text starts with one.
+# Escaping everything else would make the raw report needlessly hard to read.
+_MD_INLINE = re.compile(r"([\\`*_\[\]|~])")
+_MD_BLOCK_START = re.compile(r"^(\s*)([#+>-]|\d+[.)])")
 
 
 def md_text(value: object) -> str:
     """Escape untrusted text for inline Markdown: no formatting, links or raw HTML."""
     text = "" if value is None else str(value)
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    text = _MD_SPECIAL.sub(r"\\\1", text)
-    return " ".join(text.split())  # collapse newlines so a value cannot start a new block
+    # Collapse newlines so a value can never start a new block.
+    text = " ".join(_MD_INLINE.sub(r"\\\1", text).split())
+    return _MD_BLOCK_START.sub(lambda m: m.group(1) + "\\" + m.group(2), text, count=1)
 
 
 def md_code_block(text: str, lang: str = "") -> str:

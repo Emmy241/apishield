@@ -15,6 +15,7 @@ from pydantic import (
     StrictBool,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 from app.models import AuditOutcome, ProjectRole
@@ -34,8 +35,34 @@ Email = Annotated[
 ]
 
 
+def _contains_nul(value: object) -> bool:
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if "\x00" in item:
+                return True
+        elif isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list | tuple):
+            stack.extend(item)
+    return False
+
+
 class StrictModel(BaseModel):
+    """Base for request bodies: unknown fields are rejected (mass assignment), and so is any
+    NUL character anywhere in the payload. PostgreSQL text cannot store NUL; without this a
+    NUL in any field surfaced as a 500 (found by Schemathesis in M7)."""
+
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_nul(cls, data: object) -> object:
+        if _contains_nul(data):
+            raise ValueError("text must not contain NUL characters")
+        return data
 
 
 class LoginRequest(StrictModel):

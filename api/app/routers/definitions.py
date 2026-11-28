@@ -65,6 +65,17 @@ async def read_limited_body(request: Request, limit: int) -> bytes:
         415: {"description": "Unsupported media type"},
         422: {"description": "Document rejected"},
     },
+    # The body is the raw document, read from the stream (not parsed by FastAPI); declared
+    # here so the API schema is accurate for clients and fuzzers.
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": {"type": "object"}},
+                "application/yaml": {"schema": {"type": "string"}},
+            },
+        }
+    },
 )
 async def import_definition(
     request: Request, access: AnalystAccess, db: DbDep, settings: SettingsDep

@@ -128,6 +128,8 @@ def load_document(raw: bytes, fmt: Format, limits: Limits = DEFAULT_LIMITS) -> d
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise SpecError("Document is not valid UTF-8.") from None
+    if "\x00" in text:
+        raise SpecError("Document contains NUL characters.")
     if not text.strip():
         raise SpecError("Document is empty.")
 
@@ -179,6 +181,8 @@ def _normalise_keys(value: Any, limits: Limits) -> Any:
             for k, v in node.items():
                 if isinstance(k, str):
                     skey = k
+                    if "\x00" in k:  # e.g. a JSON "\u0000" escape in a key
+                        raise SpecError("Document contains NUL characters.")
                 else:  # YAML allows non-string keys, e.g. `200:` or `true:`
                     skey = str(k).lower() if isinstance(k, bool) else str(k)
                 new[skey] = v
@@ -189,6 +193,8 @@ def _normalise_keys(value: Any, limits: Limits) -> Any:
             for i, v in enumerate(new_list):
                 stack.append((new_list, i, v))
             parent[key] = new_list
+        elif isinstance(node, str) and "\x00" in node:  # JSON "\u0000" escapes
+            raise SpecError("Document contains NUL characters.")
         elif isinstance(node, float) and node != node:  # NaN cannot round-trip through JSON
             parent[key] = None
     return root[0]
