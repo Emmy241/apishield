@@ -2,3 +2,5 @@
 # in one commit; new findings are still reported. Reviewed 2026-11-27.
 8ff7bac52535eae29de05a997c287c8cffbeac5d:api/tests/conftest.py:generic-api-key:13
 8ff7bac52535eae29de05a997c287c8cffbeac5d:api/tests/unit/test_redaction.py:jwt:7
+# Reviewed 2026-11-28: synthetic AWS-key-shaped test string (APS-DATA-001 detector test).
+bbef5c9166b8c9ab16c5072391d82c38fe3db342:api/tests/unit/test_checks_m5_units.py:aws-access-token:58
