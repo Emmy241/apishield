@@ -122,6 +122,16 @@ ScanWorker thread ─▶ claim (FOR UPDATE SKIP LOCKED) ─▶ runner:
 
 Outcomes are `finding`, `passed`, `inconclusive`, `skipped` (with a reason) and `error`. A finding contains: summary, observed fact, inference, impact, remediation, verification, reproduction steps, redacted evidence, and a fingerprint (`sha256(check|method|path)`).
 
+## Reports and comparison (M6)
+
+| Endpoint (viewer+) | Output |
+|---|---|
+| `GET …/scans/{run}/report.json` | Full report: scope, run metadata, summary counts, coverage, findings with evidence, every result, limitations |
+| `GET …/scans/{run}/report.md` | The same report as escaped Markdown (attachment) |
+| `GET …/scans/{run}/compare?baseline={run}` | `new` / `persisting` / `resolved` / `not_retested` and warnings |
+
+Reports come only from finished runs (409 otherwise), are counted from stored rows when generated, and are audited (`report.export`).
+
 ## Frontend (M0)
 
 App shell: a 240px sidebar that collapses below `lg`, a top bar with breadcrumb and environment badge, and a skip link. Unbuilt nav sections render disabled with their milestone. The Overview page shows live readiness from `/api/readyz` with loading, error and loaded states. `src/api/client.ts` makes same-origin, timeout-bounded `fetch` calls.

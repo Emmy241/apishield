@@ -368,6 +368,32 @@ export function hostOf(url: string): string | null {
   }
 }
 
+export interface ComparisonItem {
+  fingerprint: string;
+  check_id: string;
+  title: string;
+  severity: Severity;
+  method: string;
+  path: string;
+  current_finding_id?: string;
+  baseline_finding_id?: string;
+  current_outcome?: string;
+  current_reason?: string | null;
+}
+
+export interface ScanComparison {
+  current_run_id: string;
+  baseline_run_id: string;
+  warnings: string[];
+  counts: { new: number; persisting: number; resolved: number; not_retested: number };
+  new: ComparisonItem[];
+  persisting: ComparisonItem[];
+  resolved: ComparisonItem[];
+  not_retested: ComparisonItem[];
+}
+
+export const FINISHED: ScanStatus[] = ["completed", "cancelled", "failed"];
+
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;

@@ -2,6 +2,12 @@
 
 This is a living list, updated every milestone.
 
+## As of M6
+* **Reports are generated on demand from current records.** If a definition's title or an environment's label changes later, a newly generated report shows the new value. Reports aren't stored or signed.
+* **Comparison matches findings by fingerprint** (`check|method|path`), not by response content. A finding that changes character on the same operation counts as persisting.
+* **Comparing runs against different environments shows differences between targets,** not change over time. The comparison warns when this applies.
+* **There is no PDF export, scheduling or e-mail delivery.**
+
 ## As of M5
 * **ROLE-001 finds administrative operations by path segment or tag** (`admin`, `internal`, `management`, ...). An admin-only operation without such markers isn't tested. A privileged identity must be able to call the operation, otherwise the result is inconclusive.
 * **Privileged roles are recognised by label** (`admin`, `administrator`, `superuser`, `root`, `staff`, `owner`). Other role names count as regular.

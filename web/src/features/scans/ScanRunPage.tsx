@@ -15,6 +15,7 @@ import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState, ErrorState, LoadingRows } from "../../components/States";
+import { CompareRuns, ReportDownloads } from "../reports/ReportsAndCompare";
 import { OutcomeLabel, SeverityBadge, StatusLabel, STOP_REASONS, usePolling } from "./badges";
 
 const OUTCOMES: Outcome[] = ["finding", "passed", "inconclusive", "skipped", "error"];
@@ -169,6 +170,16 @@ function Outcomes({
 
   return (
     <>
+      <section aria-labelledby="report-heading" className="mt-6">
+        <h2 id="report-heading" className="text-lg font-semibold">
+          Report and comparison
+        </h2>
+        <div className="mt-2">
+          <ReportDownloads projectId={projectId} runId={run.id} />
+        </div>
+        <CompareRuns projectId={projectId} run={run} />
+      </section>
+
       <section aria-labelledby="findings-heading" className="mt-6">
         <h2 id="findings-heading" className="text-lg font-semibold">
           Findings

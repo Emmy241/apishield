@@ -18,8 +18,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import update
 
-from app.models import Finding, ProjectRole
+from app.models import Finding, ProjectRole, ScanRun, ScanStatus
 from tests.integration.conftest import Actor, World
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "openapi"
@@ -99,6 +100,9 @@ ROUTES = [
     Route("GET", "/api/projects/{p}/scans/{s}/results", ProjectRole.VIEWER, 200),
     Route("GET", "/api/projects/{p}/findings", ProjectRole.VIEWER, 200),
     Route("GET", "/api/projects/{p}/findings/{f}", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/scans/{c}/report.json", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/scans/{c}/report.md", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/scans/{c}/compare?baseline={b}", ProjectRole.VIEWER, 200),
 ]
 
 SNAPSHOT_SUFFIXES = ("", "/members", "/definitions", "/environments", "/scans")
@@ -120,6 +124,8 @@ class Scenario:
     identity_id: str
     scan_id: str
     finding_id: str
+    completed_run_id: str
+    baseline_run_id: str
     world: World
 
 
@@ -167,6 +173,27 @@ def scenario(world: World) -> Scenario:
     )
     assert scan.status_code == 202, scan.text
     finding_id = _insert_finding(world, project_id, scan.json()["id"])
+    # Reports and comparison need finished runs.
+    finished = []
+    for _ in range(2):
+        r2 = owner.post(
+            f"/api/projects/{project_id}/scans",
+            json={
+                "environment_id": env.json()["id"],
+                "definition_id": r.json()["id"],
+                "request_budget": 10,
+                "confirm_host": "target-lab",
+            },
+        )
+        assert r2.status_code == 202, r2.text
+        finished.append(r2.json()["id"])
+    with world.database.session_factory() as db:
+        db.execute(
+            update(ScanRun)
+            .where(ScanRun.id.in_([uuid.UUID(x) for x in finished]))
+            .values(status=ScanStatus.COMPLETED, coverage={})
+        )
+        db.commit()
 
     return Scenario(
         owner,
@@ -181,6 +208,8 @@ def scenario(world: World) -> Scenario:
         ident.json()["id"],
         scan.json()["id"],
         finding_id,
+        finished[0],
+        finished[1],
         world,
     )
 
@@ -229,6 +258,8 @@ def _call(s: Scenario, caller: str, route: Route, project_id: str | None = None)
         i=s.identity_id,
         s=s.scan_id,
         f=s.finding_id,
+        c=s.completed_run_id,
+        b=s.baseline_run_id,
     )
     kwargs: dict[str, Any] = (
         {"content": route.raw, "headers": {"Content-Type": route.content_type}}
@@ -305,13 +336,15 @@ def test_every_project_route_is_in_matrix(scenario: Scenario) -> None:
     covered = {
         (
             r.method,
-            r.path.replace("{p}", "{project_id}")
+            r.path.split("?")[0]
+            .replace("{p}", "{project_id}")
             .replace("{m}", "{user_id}")
             .replace("{d}", "{definition_id}")
             .replace("{e}", "{environment_id}")
             .replace("{i}", "{identity_id}")
             .replace("{s}", "{run_id}")
-            .replace("{f}", "{finding_id}"),
+            .replace("{f}", "{finding_id}")
+            .replace("{c}", "{run_id}"),
         )
         for r in ROUTES
     }

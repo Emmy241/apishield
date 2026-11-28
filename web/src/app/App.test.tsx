@@ -190,11 +190,22 @@ describe("overview", () => {
     expect(await screen.findByText("Unavailable")).toBeInTheDocument();
   });
 
-  it("keeps unbuilt sections visibly disabled", async () => {
-    renderAt("/");
+  it("links every navigation section once all are built", async () => {
+    const { container } = renderAt("/");
     await screen.findByText("Demo Owner");
-    expect(screen.getByText("Reports").closest("[aria-disabled]")).not.toBeNull();
-    expect(screen.getByRole("link", { name: "Projects" })).toBeInTheDocument();
+    expect(container.querySelector("[aria-disabled]")).toBeNull();
+    for (const name of [
+      "Overview",
+      "Projects",
+      "API Definitions",
+      "Environments",
+      "Scan Runs",
+      "Findings",
+      "Reports",
+      "Settings",
+    ]) {
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    }
   });
 });
 

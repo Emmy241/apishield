@@ -14,7 +14,7 @@ from app.config import AppEnv, Settings, get_settings
 from app.db import Database
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import auth, definitions, environments, health, projects, scans
+from app.routers import auth, definitions, environments, health, projects, reports, scans
 from app.scanner.worker import ScanWorker
 from app.security.crypto import SecretBox
 from app.security.egress import EgressPolicy, EgressSettings, Resolver, SafeHttpClient
@@ -85,5 +85,6 @@ def create_app(
     app.include_router(definitions.router, prefix=API_PREFIX)
     app.include_router(environments.router, prefix=API_PREFIX)
     app.include_router(scans.router, prefix=API_PREFIX)
+    app.include_router(reports.router, prefix=API_PREFIX)
     app.add_middleware(RequestContextMiddleware)
     return app

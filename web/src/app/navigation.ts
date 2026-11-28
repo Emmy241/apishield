@@ -12,6 +12,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Environments", to: "/environments" },
   { label: "Scan Runs", to: "/scans" },
   { label: "Findings", to: "/findings" },
-  { label: "Reports", milestone: "M6" },
+  { label: "Reports", to: "/reports" },
   { label: "Settings", to: "/settings" },
 ];
