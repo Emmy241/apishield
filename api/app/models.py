@@ -139,3 +139,61 @@ class AuditEvent(Base):
     resource_id: Mapped[str | None] = mapped_column(String(64))
     request_id: Mapped[str | None] = mapped_column(String(64))
     details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class ApiDefinition(Base):
+    """An imported OpenAPI document. ``declared_servers`` is display metadata only: nothing
+    ever sends requests to it (scans target registered environments, M3+)."""
+
+    __tablename__ = "api_definitions"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    version: Mapped[str] = mapped_column(String(100), nullable=False)
+    openapi_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    source_format: Mapped[str] = mapped_column(String(10), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(nullable=False)
+    declared_servers: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    security_schemes: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    warnings: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    document: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    endpoint_count: Mapped[int] = mapped_column(nullable=False)
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "sha256", name="uq_api_definitions_project_sha256"),
+    )
+
+
+class ApiEndpoint(Base):
+    __tablename__ = "api_endpoints"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    definition_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("api_definitions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Denormalised so every query can be scoped by project without a join.
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    path: Mapped[str] = mapped_column(String(2000), nullable=False)
+    operation_id: Mapped[str | None] = mapped_column(String(200))
+    summary: Mapped[str | None] = mapped_column(String(300))
+    tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    parameters: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    request_content_types: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    security: Mapped[list[list[str]]] = mapped_column(JSON, nullable=False, default=list)
+    auth: Mapped[str] = mapped_column(String(10), nullable=False)
+    deprecated: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+
+    __table_args__ = (
+        UniqueConstraint("definition_id", "method", "path", name="uq_api_endpoints_operation"),
+    )

@@ -1,0 +1,125 @@
+# Synthetic API served by target-lab (built in M3). Its inventory is the M3 contract.
+openapi: 3.0.3
+info:
+  title: APIShield Target Lab
+  version: "1.0.0"
+  description: Deliberately vulnerable synthetic API. Local use only.
+servers:
+  - url: http://target-lab:8000/vuln
+    description: Vulnerable mode
+  - url: http://target-lab:8000/fixed
+    description: Fixed mode
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: users
+  - name: orders
+  - name: admin
+paths:
+  /health:
+    get:
+      operationId: health
+      summary: Liveness probe
+      security: []
+      responses:
+        200: { description: OK }
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Exchange credentials for a bearer token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        200: { description: Token issued }
+        401: { description: Invalid credentials }
+  /users/me:
+    get:
+      tags: [users]
+      operationId: getMe
+      summary: Current user profile
+      responses:
+        200: { description: Profile }
+    patch:
+      tags: [users]
+      operationId: updateMe
+      summary: Update current user profile
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+      responses:
+        200: { description: Updated }
+  /orders:
+    get:
+      tags: [orders]
+      operationId: listOrders
+      summary: List the caller's orders
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        200: { description: Orders }
+    post:
+      tags: [orders]
+      operationId: createOrder
+      summary: Create an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderCreate" }
+      responses:
+        201: { description: Created }
+  /orders/{order_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [orders]
+      operationId: getOrder
+      summary: Get one order by ID
+      responses:
+        200: { description: Order }
+        404: { description: Not found }
+  /admin/users:
+    get:
+      tags: [admin]
+      operationId: adminListUsers
+      summary: List all users (admin only)
+      responses:
+        200: { description: Users }
+        403: { description: Forbidden }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100 }
+  schemas:
+    Credentials:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    ProfileUpdate:
+      type: object
+      properties:
+        display_name: { type: string }
+    OrderCreate:
+      type: object
+      required: [item, quantity]
+      properties:
+        item: { type: string }
+        quantity: { type: integer }

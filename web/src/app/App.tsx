@@ -5,6 +5,8 @@ import { EmptyState } from "../components/States";
 import { AuthProvider, useAuth } from "../features/auth/AuthProvider";
 import { LoginPage } from "../features/auth/LoginPage";
 import { Overview } from "../features/overview/Overview";
+import { DefinitionPage } from "../features/definitions/DefinitionPage";
+import { DefinitionsPage } from "../features/definitions/DefinitionsPage";
 import { ProjectDetailPage } from "../features/projects/ProjectDetailPage";
 import { ProjectsPage } from "../features/projects/ProjectsPage";
 import { NAV_ITEMS } from "./navigation";
@@ -31,6 +33,8 @@ function AuthGate() {
 }
 
 function crumbFor(pathname: string): string {
+  if (/^\/projects\/[^/]+\/definitions\//.test(pathname)) return "Projects / API definition";
+  if (pathname.startsWith("/definitions")) return "API Definitions";
   if (pathname.startsWith("/projects/")) return "Projects / Project";
   if (pathname.startsWith("/projects")) return "Projects";
   if (pathname === "/") return "Overview";
@@ -124,6 +128,11 @@ function Shell() {
             <Route path="/" element={<Overview />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+            <Route
+              path="/projects/:projectId/definitions/:definitionId"
+              element={<DefinitionPage />}
+            />
+            <Route path="/definitions" element={<DefinitionsPage />} />
             <Route path="*" element={<EmptyState title="Page not found" />} />
           </Routes>
         </main>

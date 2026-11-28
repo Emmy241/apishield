@@ -59,6 +59,26 @@ request ─▶ require_allowed_origin   unsafe methods: Origin must be in APISHI
 
 Accounts come from the operator CLI (`app/cli.py`): `create-user` (password prompted, never taken as an argument) and `seed-demo` (random passwords, printed once).
 
+## OpenAPI import and inventory (M2)
+
+```
+POST /api/projects/{id}/definitions   (analyst+, CSRF; raw JSON/YAML body)
+  media-type allowlist (415) ─▶ streamed read, stop past max_spec_bytes (413)
+  ─▶ sha256 duplicate check (409) ─▶ app/domain/openapi.py (pure, no I/O):
+       decode UTF-8 ─▶ JSON depth pre-scan | YAML LimitedSafeLoader (aliases/depth/nodes)
+       ─▶ local-$ref policy ─▶ structural validation ─▶ inventory extraction
+  ─▶ api_definitions + api_endpoints rows + audit event (success or failure reason)
+```
+
+* **Inventory rules:**
+  * Path-level parameters are merged with operation parameters; the operation wins on the same `(name, in)`. Path parameters are always required.
+  * Operation `security` overrides the global value when the key is present, and `security: []` means no auth.
+  * Requirement objects are OR-ed, and the schemes inside one object are AND-ed. An empty object `{}` makes auth `optional`.
+* **Stored data:** `declared_servers` is display data only. The UI says so explicitly and never renders those URLs as links.
+* **Endpoints:**
+  * `GET /api/definitions` lists definitions across the caller's projects.
+  * `GET /api/projects/{id}/definitions[/{def}[/endpoints]]` needs viewer access.
+
 ## Frontend (M0)
 
 App shell: a 240px sidebar that collapses below `lg`, a top bar with breadcrumb and environment badge, and a skip link. Unbuilt nav sections render disabled with their milestone. The Overview page shows live readiness from `/api/readyz` with loading, error and loaded states. `src/api/client.ts` makes same-origin, timeout-bounded `fetch` calls.

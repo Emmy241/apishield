@@ -2,7 +2,7 @@
 
 APIShield is a local-first workbench that imports OpenAPI definitions, inventories endpoints and runs bounded security checks against explicitly registered and authorised test environments. By default it targets only a bundled, deliberately vulnerable lab API.
 
-> **Status: M1 (accounts, projects, isolation).** Sign-in, projects with owner/analyst/viewer roles, and an audit trail. API import and scanning arrive in M2–M4. See [PLAN.md](PLAN.md) for milestones and [docs/limitations.md](docs/limitations.md) for current gaps.
+> **Status: M2 (OpenAPI import and inventory).** Sign-in, projects with roles, an audit trail, and safe import of OpenAPI 3.x documents (JSON/YAML, up to 2 MB) into an endpoint inventory. Test environments and scanning arrive in M3–M4. See [PLAN.md](PLAN.md) for milestones and [docs/limitations.md](docs/limitations.md) for current gaps.
 
 ## Quick start (Docker)
 

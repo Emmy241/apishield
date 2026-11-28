@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -21,16 +22,20 @@ import pytest
 from app.models import ProjectRole
 from tests.integration.conftest import Actor, World
 
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "openapi"
+
 pytestmark = pytest.mark.integration
 
 
 @dataclass(frozen=True)
 class Route:
     method: str
-    path: str  # {p} = project id, {m} = target member's user id
+    path: str  # {p} = project id, {m} = target member's user id, {d} = definition id
     min_role: ProjectRole
     ok_status: int
     body: dict[str, Any] | None = None
+    raw: bytes | None = None  # sent as-is with content_type (document uploads)
+    content_type: str = "application/json"
 
 
 ROUTES = [
@@ -47,6 +52,16 @@ ROUTES = [
     Route("PATCH", "/api/projects/{p}/members/{m}", ProjectRole.OWNER, 200, {"role": "analyst"}),
     Route("DELETE", "/api/projects/{p}/members/{m}", ProjectRole.OWNER, 204),
     Route("GET", "/api/projects/{p}/audit", ProjectRole.OWNER, 200),
+    Route(
+        "POST",
+        "/api/projects/{p}/definitions",
+        ProjectRole.ANALYST,
+        201,
+        raw=(FIXTURES / "petstore.json").read_bytes(),
+    ),
+    Route("GET", "/api/projects/{p}/definitions", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/definitions/{d}", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/definitions/{d}/endpoints", ProjectRole.VIEWER, 200),
 ]
 
 CALLERS = ["anonymous", "outsider", "other_project_owner", "viewer", "analyst", "owner"]
@@ -61,6 +76,7 @@ class Scenario:
     other_owner: Actor
     project_id: str
     target_member_id: str
+    definition_id: str
     world: World
 
 
@@ -77,16 +93,35 @@ def scenario(world: World) -> Scenario:
         r = owner.post(f"/api/projects/{project_id}/members", json={"email": email, "role": role})
         assert r.status_code == 201
     assert other_owner.post("/api/projects", json={"name": "Q"}).status_code == 201
+    r = owner.client.post(
+        f"/api/projects/{project_id}/definitions",
+        content=(FIXTURES / "target_lab.yaml").read_bytes(),
+        headers={**owner.headers(), "Content-Type": "application/yaml"},
+    )
+    assert r.status_code == 201, r.text
 
     return Scenario(
-        owner, analyst, viewer, outsider, other_owner, project_id, str(target.id), world
+        owner,
+        analyst,
+        viewer,
+        outsider,
+        other_owner,
+        project_id,
+        str(target.id),
+        r.json()["id"],
+        world,
     )
 
 
 def _call(s: Scenario, caller: str, route: Route, project_id: str | None = None):  # type: ignore[no-untyped-def]
-    path = route.path.format(p=project_id or s.project_id, m=s.target_member_id)
+    path = route.path.format(p=project_id or s.project_id, m=s.target_member_id, d=s.definition_id)
+    kwargs: dict[str, Any] = (
+        {"content": route.raw, "headers": {"Content-Type": route.content_type}}
+        if route.raw is not None
+        else {"json": route.body, "headers": {}}
+    )
     if caller == "anonymous":
-        return s.world.client().request(route.method, path, json=route.body)
+        return s.world.client().request(route.method, path, **kwargs)
     actor: Actor = {
         "outsider": s.outsider,
         "other_project_owner": s.other_owner,
@@ -94,7 +129,8 @@ def _call(s: Scenario, caller: str, route: Route, project_id: str | None = None)
         "analyst": s.analyst,
         "owner": s.owner,
     }[caller]
-    return actor.client.request(route.method, path, json=route.body, headers=actor.headers())
+    kwargs["headers"] = {**kwargs["headers"], **actor.headers()}
+    return actor.client.request(route.method, path, **kwargs)
 
 
 def _expected(caller: str, route: Route) -> int:
@@ -125,13 +161,16 @@ def test_non_member_cannot_distinguish_existing_from_missing(
 
 @pytest.mark.parametrize("route", ROUTES, ids=lambda r: f"{r.method} {r.path}")
 def test_denied_requests_do_not_mutate(scenario: Scenario, route: Route) -> None:
-    before = scenario.owner.get(f"/api/projects/{scenario.project_id}/members").json()
-    project_before = scenario.owner.get(f"/api/projects/{scenario.project_id}").json()
+    base = f"/api/projects/{scenario.project_id}"
+    snapshot = [
+        scenario.owner.get(base + suffix).json() for suffix in ("", "/members", "/definitions")
+    ]
     for caller in ("anonymous", "outsider", "viewer", "analyst"):
         if _expected(caller, route) >= 400:
             _call(scenario, caller, route)
-    assert scenario.owner.get(f"/api/projects/{scenario.project_id}/members").json() == before
-    assert scenario.owner.get(f"/api/projects/{scenario.project_id}").json() == project_before
+    assert [
+        scenario.owner.get(base + suffix).json() for suffix in ("", "/members", "/definitions")
+    ] == snapshot
 
 
 def test_list_shows_only_member_projects(scenario: Scenario) -> None:
@@ -153,7 +192,12 @@ def test_removed_member_loses_access_immediately(scenario: Scenario) -> None:
 
 def test_every_project_route_is_in_matrix(scenario: Scenario) -> None:
     covered = {
-        (r.method, r.path.replace("{p}", "{project_id}").replace("{m}", "{user_id}"))
+        (
+            r.method,
+            r.path.replace("{p}", "{project_id}")
+            .replace("{m}", "{user_id}")
+            .replace("{d}", "{definition_id}"),
+        )
         for r in ROUTES
     }
     # The OpenAPI schema lists every mounted operation regardless of router nesting.

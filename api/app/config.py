@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     ]
     login_attempts_per_minute: int = Field(default=5, ge=1, le=100)
 
+    # OpenAPI import (threat model T12). Hard ceiling 10 MB; nginx allows 3 MB.
+    max_spec_bytes: int = Field(default=2_000_000, ge=10_000, le=10_000_000)
+
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

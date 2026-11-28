@@ -1,0 +1,83 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Petstore-style API", "version": "2.1" },
+  "servers": [{ "url": "https://petstore.example.invalid/v1" }],
+  "paths": {
+    "/pets": {
+      "get": {
+        "operationId": "listPets",
+        "summary": "List pets",
+        "tags": ["pets"],
+        "parameters": [
+          { "$ref": "#/components/parameters/limitParam" },
+          { "name": "tag", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "A list of pets" } }
+      },
+      "post": {
+        "operationId": "createPet",
+        "summary": "Create a pet",
+        "tags": ["pets"],
+        "security": [{ "api_key": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/Pet" } },
+            "application/x-www-form-urlencoded": { "schema": { "$ref": "#/components/schemas/Pet" } }
+          }
+        },
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/pets/{petId}": {
+      "parameters": [{ "$ref": "#/components/parameters/petIdParam" }],
+      "get": {
+        "operationId": "showPetById",
+        "summary": "Info for a specific pet",
+        "tags": ["pets"],
+        "responses": { "200": { "description": "Pet" } }
+      },
+      "put": {
+        "operationId": "updatePet",
+        "tags": ["pets"],
+        "security": [{ "api_key": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/PetBody" },
+        "responses": { "200": { "description": "Updated" } }
+      },
+      "delete": {
+        "operationId": "deletePet",
+        "tags": ["pets"],
+        "deprecated": true,
+        "security": [{ "api_key": [] }],
+        "parameters": [
+          { "name": "X-Confirm", "in": "header", "required": true, "schema": { "type": "boolean" } }
+        ],
+        "responses": { "204": { "description": "Deleted" } }
+      }
+    },
+    "/store/inventory": {
+      "get": {
+        "operationId": "getInventory",
+        "tags": ["store"],
+        "security": [{ "api_key": [] }],
+        "responses": { "200": { "description": "Inventory" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "api_key": { "type": "apiKey", "name": "api_key", "in": "header" } },
+    "parameters": {
+      "limitParam": { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer" } },
+      "petIdParam": { "name": "petId", "in": "path", "required": true, "schema": { "type": "string" } }
+    },
+    "requestBodies": {
+      "PetBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Pet" } } } }
+    },
+    "schemas": {
+      "Pet": {
+        "type": "object",
+        "required": ["name"],
+        "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+      }
+    }
+  }
+}

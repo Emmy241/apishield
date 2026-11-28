@@ -1,0 +1,55 @@
+# Edge cases for security resolution and parameter merging (OpenAPI 3.1).
+openapi: 3.1.0
+info:
+  title: Security override cases
+  version: 2026.11.28
+security:
+  - oauth: [read]
+paths:
+  /inherits:
+    get:
+      responses: { 200: { description: OK } }
+  /public:
+    get:
+      security: []
+      responses: { 200: { description: OK } }
+  /optional:
+    get:
+      security:
+        - {}
+        - apiKey: []
+      responses: { 200: { description: OK } }
+  /both:
+    get:
+      security:
+        - oauth: []
+          apiKey: []
+      responses: { 200: { description: OK } }
+  /either:
+    get:
+      security:
+        - oauth: []
+        - apiKey: []
+      responses: { 200: { description: OK } }
+  /items/{id}:
+    parameters:
+      - { name: id, in: path, schema: { type: [string, "null"] } }
+      - { name: q, in: query, required: false, schema: { type: string } }
+    get:
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: since, in: query, schema: { type: string }, example: 2024-01-01 }
+      responses: { 200: { description: OK } }
+    delete:
+      security:
+        - legacyToken: []
+      responses: { 204: { description: Deleted } }
+components:
+  securitySchemes:
+    oauth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.example.invalid/token
+          scopes: { read: Read access }
+    apiKey: { type: apiKey, name: X-API-Key, in: header }

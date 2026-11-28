@@ -2,6 +2,13 @@
 
 This is a living list, updated every milestone.
 
+## As of M2
+* **Validation is structural, not full JSON-Schema validation of the OpenAPI specification.** The importer checks what the inventory depends on: version, info, paths, operations and the security shape. A document can pass and still contain errors that a full validator would report. `openapi-spec-validator` was deliberately not used, because its reference resolution can fetch remote URLs (see T2).
+* **Duplicate keys in YAML or JSON are accepted silently;** the last value wins, as in the standard parsers.
+* **Imported documents can't be deleted or replaced yet.** Re-importing changed content creates a new definition, and identical content is rejected as a duplicate. Deletion needs the dry-run and confirmation flow from the shared standard and is deferred.
+* **Callbacks, webhooks and `x-` extensions are ignored** by the inventory.
+* **The parsed document is stored in PostgreSQL** (≤ 2 MB per import), so very large or numerous imports grow the database.
+
 ## As of M1
 * **The login rate limiter is in memory, per process.** It assumes the single uvicorn worker the stack runs. Restarting the API resets the counters, and multiple workers would each keep their own. Move it to PostgreSQL or Redis before scaling out.
 * **The database owner can bypass the audit triggers.** The app connects as the role that owns the tables, so it could run `ALTER TABLE … DISABLE TRIGGER`. The triggers stop accidental and application-level tampering, not a compromised database account. A separate least-privilege runtime role with `INSERT`/`SELECT` only on `audit_events` is planned for M7 hardening.

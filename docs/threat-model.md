@@ -1,6 +1,6 @@
 # APIShield Threat Model
 
-Version 0.2 (M1). Review it at every milestone. A control only counts as **Implemented** once a test proves it; anything else is marked **Planned** with the milestone that delivers it.
+Version 0.3 (M2). Review it at every milestone. A control only counts as **Implemented** once a test proves it; anything else is marked **Planned** with the milestone that delivers it.
 
 ## System and trust boundaries
 
@@ -27,7 +27,7 @@ API credentials of synthetic test identities; imported specs; scan results and e
 | # | Threat (STRIDE) | Control | Status |
 |---|---|---|---|
 | T1 | Unauthorised scanning of third-party hosts (Elevation/abuse) | Config-only target allowlist; explicit authorisation confirmation; typed host confirmation per scan | Planned M3/M4 |
-| T2 | SSRF through spec `servers`, remote `$ref`, redirects or DNS rebinding (Elevation) | `servers` never used for requests; local `$ref` only; SafeHttpClient pins resolved IP, no redirects, blocks link-local/metadata ranges | Planned M2/M3 |
+| T2 | SSRF through spec `servers`, remote `$ref`, redirects or DNS rebinding (Elevation) | `servers` stored as display metadata only; any `$ref` that is not a local `#/` pointer rejects the whole document (location reported, URL never echoed); parser performs no I/O. SafeHttpClient (IP pinning, no redirects, blocked ranges) for scan traffic. | Implemented M2 for import (`test_openapi_parser.py`, `test_definitions.py`: network-guarded import with metadata/loopback servers); SafeHttpClient Planned M3 |
 | T3 | Scan traffic escapes the lab (Elevation) | `lab` network is `internal: true`; only `api` joins it | Implemented M0 (CI network test) |
 | T4 | Credential leakage via logs (Information disclosure) | Central redactor on all log messages and extras; access log records path only (no query string); exception type only, no tracebacks | Implemented M0 (`test_redaction.py`, `test_middleware.py`) |
 | T5 | Secret leakage via configuration errors | `ConfigError` lists variable names and rules, never values; exception chain suppressed; `SecretStr` repr | Implemented M0 (`test_config.py`) |
@@ -40,8 +40,10 @@ API credentials of synthetic test identities; imported specs; scan results and e
 | T18 | User enumeration via login | Identical 401 body for unknown, wrong-password and inactive accounts; dummy Argon2 verify for unknown emails | Implemented M1 |
 | T19 | Session fixation / replay after logout | New token on every login, presented token destroyed; logout deletes the server-side row; idle (30 min) and absolute (8 h) expiry | Implemented M1 |
 | T20 | Audit trail tampering (Repudiation) | Database triggers reject UPDATE, DELETE and TRUNCATE on `audit_events`; no FKs, so history outlives deleted users/projects | Implemented M1 (`test_audit.py`); see limitations for DB-owner bypass |
+| T22 | Cross-project access to definitions (BOLA) | Definition and endpoint queries always filter by the path project's ID; a foreign definition ID under your own project returns the same 404 as a missing one | Implemented M2 (matrix extended to 11 routes; mutation-tested) |
+| T23 | Stored XSS via document strings (titles, summaries, server URLs) | Rendered as text only; server URLs are never links; lint rule bans `dangerouslySetInnerHTML` | Implemented M2 (web tests) |
 | T21 | Ownerless projects / privilege lock-out | Last owner cannot be demoted or removed; owner rows locked during the check to prevent races | Implemented M1 (`test_projects.py`) |
-| T12 | Malicious OpenAPI input: size, YAML alias bombs, deep nesting (DoS) | Streaming size cap, alias/depth limits, endpoint cap | Planned M2 |
+| T12 | Malicious OpenAPI input: size, YAML alias bombs, deep nesting, object construction (DoS / RCE) | nginx 3 MB cap; API streams the body and stops past 2 MB (413); media-type allowlist (415); JSON depth pre-scan before `json.loads`; YAML SafeLoader subclass capping aliases (100), depth (64) and nodes (250k), no Python object tags; caps on paths (2,000) and operations (5,000); `$ref` hop limit | Implemented M2 |
 | T13 | Excessive traffic against target (DoS) | Request budget, concurrency cap, timeouts | Planned M4 |
 | T14 | Log injection / request-ID spoofing (Tampering) | Incoming `X-Request-ID` accepted only if `[A-Za-z0-9-]{8,64}`; JSON log encoding | Implemented M0 |
 | T15 | Container breakout / lateral movement | Non-root users, read-only root FS, `cap_drop: ALL`, `no-new-privileges`; only web publishes a port, on 127.0.0.1 | Implemented M0 (config); image scan via Trivy in CI |

@@ -10,6 +10,8 @@ export class ApiError extends Error {
     readonly detail: string,
     readonly requestId: string | null,
     readonly retryAfter: number | null = null,
+    /** Parsed error body, e.g. `problems` from a rejected OpenAPI document. */
+    readonly data: unknown = null,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -45,18 +47,29 @@ async function request<T>(
   method: Method,
   path: `/api/${string}`,
   body?: unknown,
-  options: { signal?: AbortSignal; allowStatus?: number[]; skipAuthHandler?: boolean } = {},
+  options: {
+    signal?: AbortSignal;
+    allowStatus?: number[];
+    skipAuthHandler?: boolean;
+    /** Send bytes as-is (document upload) instead of JSON. */
+    rawBody?: { data: ArrayBuffer; contentType: string };
+  } = {},
 ): Promise<T> {
   const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.rawBody) headers["Content-Type"] = options.rawBody.contentType;
+  else if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
 
   const resp = await fetch(path, {
     method,
     credentials: "same-origin",
     headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(options.rawBody
+      ? { body: options.rawBody.data }
+      : body !== undefined
+        ? { body: JSON.stringify(body) }
+        : {}),
     signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
 
@@ -71,6 +84,7 @@ async function request<T>(
     describe(data, resp.status),
     resp.headers.get("x-request-id"),
     retry ? Number(retry) : null,
+    data,
   );
 }
 
@@ -80,6 +94,8 @@ export const api = {
   post: <T>(path: `/api/${string}`, body?: unknown) => request<T>("POST", path, body),
   patch: <T>(path: `/api/${string}`, body: unknown) => request<T>("PATCH", path, body),
   delete: (path: `/api/${string}`) => request<undefined>("DELETE", path),
+  upload: <T>(path: `/api/${string}`, data: ArrayBuffer, contentType: string) =>
+    request<T>("POST", path, undefined, { rawBody: { data, contentType } }),
   raw: request,
 };
 
@@ -140,6 +156,52 @@ export interface AuditEvent {
   resource_id: string | null;
   request_id: string | null;
   details: Record<string, unknown>;
+}
+
+export interface Definition {
+  id: string;
+  project_id: string;
+  title: string;
+  version: string;
+  openapi_version: string;
+  source_format: "json" | "yaml";
+  sha256: string;
+  size_bytes: number;
+  endpoint_count: number;
+  uploaded_by: string | null;
+  created_at: string;
+}
+
+export interface DefinitionDetail extends Definition {
+  declared_servers: string[];
+  security_schemes: Record<string, string>;
+  warnings: string[];
+}
+
+export interface DefinitionWithProject extends Definition {
+  project_name: string;
+}
+
+export type AuthRequirement = "required" | "optional" | "none";
+
+export interface Endpoint {
+  id: string;
+  method: string;
+  path: string;
+  operation_id: string | null;
+  summary: string | null;
+  tags: string[];
+  parameters: { name: string; location: string; required: boolean; schema_type: string | null }[];
+  request_content_types: string[];
+  security: string[][];
+  auth: AuthRequirement;
+  deprecated: boolean;
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 export function formatTimestamp(iso: string): string {

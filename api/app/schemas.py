@@ -95,3 +95,50 @@ class AuditEventOut(BaseModel):
     resource_id: str | None
     request_id: str | None
     details: dict[str, Any]
+
+
+class DefinitionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    project_id: uuid.UUID
+    title: str
+    version: str
+    openapi_version: str
+    source_format: str
+    sha256: str
+    size_bytes: int
+    endpoint_count: int
+    uploaded_by: uuid.UUID | None
+    created_at: datetime
+
+
+class DefinitionDetail(DefinitionOut):
+    declared_servers: list[str]
+    security_schemes: dict[str, str]
+    warnings: list[str]
+
+
+class DefinitionWithProject(DefinitionOut):
+    project_name: str
+
+
+class EndpointParameter(BaseModel):
+    name: str
+    location: str
+    required: bool
+    schema_type: str | None
+
+
+class EndpointOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    method: str
+    path: str
+    operation_id: str | None
+    summary: str | None
+    tags: list[str]
+    parameters: list[EndpointParameter]
+    request_content_types: list[str]
+    security: list[list[str]]
+    auth: str
+    deprecated: bool
