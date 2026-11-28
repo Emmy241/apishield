@@ -2,6 +2,15 @@
 
 This is a living list, updated every milestone.
 
+## As of M4
+* **The baseline profile sends only `GET`/`HEAD` requests.** State-changing operations are planned and reported as skipped, never exercised.
+* **APS-AUTH-001 only tests operations without path parameters or required query/header parameters.** Others are skipped with that reason.
+* **APS-BOLA-001 needs two identities with the same role, a login path, and a `GET` collection endpoint** (e.g. `/orders` for `/orders/{order_id}`) to discover object IDs. Collections must return a JSON list or `{"items": [...]}`.
+* **Login is fixed to a JSON body `{"username", "password"}`** with the token read from a configurable field. Other schemes (OAuth flows, cookies, API keys) aren't supported yet.
+* **There is one scan worker per API process,** so scans run one at a time. Cancellation takes effect within about 0.5 s, at the next request.
+* **`requests_used` counts attempts that passed the budget gate.** That includes a request then refused by the egress policy, which never left the API.
+* **Findings aren't de-duplicated across runs yet.** Run-to-run comparison by `fingerprint` arrives in M6.
+
 ## As of M3
 * **Rotating `APISHIELD_SECRET_KEY` makes stored test-identity secrets undecryptable.** They must be re-entered. There is no key-versioning or re-encryption tool yet.
 * **Test identities can't be edited.** To change a password, delete the identity and add it again.

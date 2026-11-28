@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from app.models import ProjectRole
+from app.models import Finding, ProjectRole
 from tests.integration.conftest import Actor, World
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "openapi"
@@ -30,7 +30,7 @@ pytestmark = pytest.mark.integration
 @dataclass(frozen=True)
 class Route:
     method: str
-    path: str  # {p} project, {m} member user, {d} definition, {e} environment, {i} identity
+    path: str  # {p} project {m} member {d} definition {e} env {i} identity {s} scan {f} finding
     min_role: ProjectRole
     ok_status: int
     body: dict[str, Any] | None = None
@@ -81,9 +81,27 @@ ROUTES = [
     ),
     Route("GET", "/api/projects/{p}/environments/{e}/identities", ProjectRole.VIEWER, 200),
     Route("DELETE", "/api/projects/{p}/environments/{e}/identities/{i}", ProjectRole.OWNER, 204),
+    Route(
+        "POST",
+        "/api/projects/{p}/scans",
+        ProjectRole.ANALYST,
+        202,
+        {
+            "environment_id": "{e}",
+            "definition_id": "{d}",
+            "request_budget": 10,
+            "confirm_host": "target-lab",
+        },
+    ),
+    Route("GET", "/api/projects/{p}/scans", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/scans/{s}", ProjectRole.VIEWER, 200),
+    Route("POST", "/api/projects/{p}/scans/{s}/cancel", ProjectRole.ANALYST, 200),
+    Route("GET", "/api/projects/{p}/scans/{s}/results", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/findings", ProjectRole.VIEWER, 200),
+    Route("GET", "/api/projects/{p}/findings/{f}", ProjectRole.VIEWER, 200),
 ]
 
-SNAPSHOT_SUFFIXES = ("", "/members", "/definitions", "/environments")
+SNAPSHOT_SUFFIXES = ("", "/members", "/definitions", "/environments", "/scans")
 
 CALLERS = ["anonymous", "outsider", "other_project_owner", "viewer", "analyst", "owner"]
 
@@ -100,6 +118,8 @@ class Scenario:
     definition_id: str
     environment_id: str
     identity_id: str
+    scan_id: str
+    finding_id: str
     world: World
 
 
@@ -136,6 +156,17 @@ def scenario(world: World) -> Scenario:
         json={"label": "Alice", "role_label": "user", "username": "alice", "password": "pw-a-1"},
     )
     assert ident.status_code == 201, ident.text
+    scan = owner.post(
+        f"/api/projects/{project_id}/scans",
+        json={
+            "environment_id": env.json()["id"],
+            "definition_id": r.json()["id"],
+            "request_budget": 10,
+            "confirm_host": "target-lab",
+        },
+    )
+    assert scan.status_code == 202, scan.text
+    finding_id = _insert_finding(world, project_id, scan.json()["id"])
 
     return Scenario(
         owner,
@@ -148,8 +179,45 @@ def scenario(world: World) -> Scenario:
         r.json()["id"],
         env.json()["id"],
         ident.json()["id"],
+        scan.json()["id"],
+        finding_id,
         world,
     )
+
+
+def _insert_finding(world: World, project_id: str, run_id: str) -> str:
+    """A stored finding to authorise against (running a real scan is covered in test_scans)."""
+    with world.database.session_factory() as db:
+        finding = Finding(
+            project_id=uuid.UUID(project_id),
+            run_id=uuid.UUID(run_id),
+            check_id="APS-BOLA-001",
+            check_version="1.0",
+            severity="high",
+            confidence="high",
+            title="t",
+            method="GET",
+            path="/orders/{order_id}",
+            summary="s",
+            observed="o",
+            inference="i",
+            impact="i",
+            remediation="r",
+            verification="v",
+            reproduction=[],
+            evidence=[],
+            fingerprint="x" * 64,
+        )
+        db.add(finding)
+        db.commit()
+        return str(finding.id)
+
+
+def _fill(body: dict[str, Any] | None, s: Scenario) -> dict[str, Any] | None:
+    if body is None:
+        return None
+    ids = {"{e}": s.environment_id, "{d}": s.definition_id}
+    return {k: ids.get(v, v) if isinstance(v, str) else v for k, v in body.items()}
 
 
 def _call(s: Scenario, caller: str, route: Route, project_id: str | None = None):  # type: ignore[no-untyped-def]
@@ -159,11 +227,13 @@ def _call(s: Scenario, caller: str, route: Route, project_id: str | None = None)
         d=s.definition_id,
         e=s.environment_id,
         i=s.identity_id,
+        s=s.scan_id,
+        f=s.finding_id,
     )
     kwargs: dict[str, Any] = (
         {"content": route.raw, "headers": {"Content-Type": route.content_type}}
         if route.raw is not None
-        else {"json": route.body, "headers": {}}
+        else {"json": _fill(route.body, s), "headers": {}}
     )
     if caller == "anonymous":
         return s.world.client().request(route.method, path, **kwargs)
@@ -239,7 +309,9 @@ def test_every_project_route_is_in_matrix(scenario: Scenario) -> None:
             .replace("{m}", "{user_id}")
             .replace("{d}", "{definition_id}")
             .replace("{e}", "{environment_id}")
-            .replace("{i}", "{identity_id}"),
+            .replace("{i}", "{identity_id}")
+            .replace("{s}", "{run_id}")
+            .replace("{f}", "{finding_id}"),
         )
         for r in ROUTES
     }

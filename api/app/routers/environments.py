@@ -48,6 +48,8 @@ def register_environment(
             label=body.label,
             base_url=body.base_url,
             allowlist=settings.target_host_allowlist,
+            login_path=body.login_path,
+            token_field=body.token_field,
         )
     except svc.InvalidTargetError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from None
@@ -153,4 +155,8 @@ def egress_settings(auth: AuthDep, settings: SettingsDep) -> EgressSettingsOut:
         egress_connect_timeout_seconds=settings.egress_connect_timeout_seconds,
         egress_read_timeout_seconds=settings.egress_read_timeout_seconds,
         egress_max_response_bytes=settings.egress_max_response_bytes,
+        scan_default_request_budget=settings.scan_default_request_budget,
+        scan_max_request_budget=settings.scan_max_request_budget,
+        scan_max_concurrency=settings.scan_max_concurrency,
+        scan_run_timeout_seconds=settings.scan_run_timeout_seconds,
     )

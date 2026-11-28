@@ -246,6 +246,111 @@ export interface EgressSettings {
   egress_connect_timeout_seconds: number;
   egress_read_timeout_seconds: number;
   egress_max_response_bytes: number;
+  scan_default_request_budget: number;
+  scan_max_request_budget: number;
+  scan_max_concurrency: number;
+  scan_run_timeout_seconds: number;
+}
+
+export type ScanStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+export type Outcome = "finding" | "passed" | "inconclusive" | "skipped" | "error";
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+
+export interface CheckCoverage {
+  check_id: string;
+  name: string;
+  version: string;
+  planned: number;
+  finding: number;
+  passed: number;
+  inconclusive: number;
+  skipped: number;
+  error: number;
+}
+
+export interface ScanCoverage {
+  endpoints_in_definition?: number;
+  identities?: { label: string; role: string }[];
+  stopped_reason?: string | null;
+  checks?: CheckCoverage[];
+  limitations?: string[];
+}
+
+export interface ScanRun {
+  id: string;
+  project_id: string;
+  environment_id: string;
+  definition_id: string;
+  profile: string;
+  status: ScanStatus;
+  target_base_url: string;
+  confirmed_host: string;
+  request_budget: number;
+  requests_used: number;
+  concurrency: number;
+  cancel_requested: boolean;
+  coverage: ScanCoverage;
+  failure_reason: string | null;
+  created_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface ScanRunWithProject extends ScanRun {
+  project_name: string;
+}
+
+export interface ScanResult {
+  id: string;
+  check_id: string;
+  method: string;
+  path: string;
+  outcome: Outcome;
+  reason: string | null;
+  finding_id: string | null;
+}
+
+export interface FindingSummary {
+  id: string;
+  project_id: string;
+  run_id: string;
+  check_id: string;
+  severity: Severity;
+  confidence: "high" | "medium" | "low";
+  title: string;
+  method: string;
+  path: string;
+  created_at: string;
+}
+
+export interface FindingWithProject extends FindingSummary {
+  project_name: string;
+}
+
+export interface EvidenceExchange {
+  label: string;
+  request: { method: string; url: string; authorization: string };
+  response?: {
+    status: number | null;
+    content_type: string | null;
+    body_excerpt: string;
+    truncated: boolean;
+  };
+  error?: string;
+}
+
+export interface Finding extends FindingSummary {
+  check_version: string;
+  summary: string;
+  observed: string;
+  inference: string;
+  impact: string;
+  remediation: string;
+  verification: string;
+  reproduction: string[];
+  evidence: EvidenceExchange[];
+  fingerprint: string;
 }
 
 /** Host of a URL as the server will see it, or null if unparseable. */

@@ -219,6 +219,12 @@ class Environment(Base):
     )
     authorised_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     authorisation_statement: Mapped[str] = mapped_column(String(500), nullable=False)
+    # Password-login endpoint used to obtain bearer tokens for test identities (relative to
+    # base_url). Request body is {"username", "password"}; token read from ``token_field``.
+    login_path: Mapped[str | None] = mapped_column(String(200))
+    token_field: Mapped[str] = mapped_column(
+        String(100), nullable=False, default="access_token", server_default="access_token"
+    )
     last_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_check_result: Mapped[str | None] = mapped_column(String(20))
     last_check_reason: Mapped[str | None] = mapped_column(String(40))
@@ -256,3 +262,97 @@ class TestIdentity(Base):
 
     def __repr__(self) -> str:  # never include the ciphertext
         return f"TestIdentity(id={self.id}, label={self.label!r})"
+
+
+class ScanStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class ScanRun(Base):
+    __tablename__ = "scan_runs"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    environment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("environments.id", ondelete="CASCADE"), nullable=False
+    )
+    definition_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("api_definitions.id", ondelete="CASCADE"), nullable=False
+    )
+    profile: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[ScanStatus] = mapped_column(
+        Enum(ScanStatus, name="scan_status", values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+        default=ScanStatus.QUEUED,
+    )
+    target_base_url: Mapped[str] = mapped_column(String(2000), nullable=False)
+    confirmed_host: Mapped[str] = mapped_column(String(253), nullable=False)
+    request_budget: Mapped[int] = mapped_column(nullable=False)
+    requests_used: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
+    concurrency: Mapped[int] = mapped_column(nullable=False)
+    cancel_requested: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    coverage: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    failure_reason: Mapped[str | None] = mapped_column(String(200))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = _created_at()
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ScanResult(Base):
+    """One planned test (check x endpoint) and what happened. Untested work is recorded as
+    skipped with a reason, never omitted and never reported as passed."""
+
+    __tablename__ = "scan_results"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("scan_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    check_id: Mapped[str] = mapped_column(String(30), nullable=False)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    path: Mapped[str] = mapped_column(String(2000), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    finding_id: Mapped[uuid.UUID | None] = mapped_column()
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Finding(Base):
+    __tablename__ = "findings"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("scan_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    check_id: Mapped[str] = mapped_column(String(30), nullable=False)
+    check_version: Mapped[str] = mapped_column(String(20), nullable=False)
+    severity: Mapped[str] = mapped_column(String(10), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(10), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    path: Mapped[str] = mapped_column(String(2000), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    observed: Mapped[str] = mapped_column(Text, nullable=False)
+    inference: Mapped[str] = mapped_column(Text, nullable=False)
+    impact: Mapped[str] = mapped_column(Text, nullable=False)
+    remediation: Mapped[str] = mapped_column(Text, nullable=False)
+    verification: Mapped[str] = mapped_column(Text, nullable=False)
+    reproduction: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    created_at: Mapped[datetime] = _created_at()

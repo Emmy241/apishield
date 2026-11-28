@@ -8,6 +8,8 @@ import { Overview } from "../features/overview/Overview";
 import { DefinitionPage } from "../features/definitions/DefinitionPage";
 import { DefinitionsPage } from "../features/definitions/DefinitionsPage";
 import { EnvironmentsPage, SettingsPage } from "../features/environments/EnvironmentsPage";
+import { FindingPage, FindingsPage, ScansPage } from "../features/scans/FindingPage";
+import { ScanRunPage } from "../features/scans/ScanRunPage";
 import { ProjectDetailPage } from "../features/projects/ProjectDetailPage";
 import { ProjectsPage } from "../features/projects/ProjectsPage";
 import { NAV_ITEMS } from "./navigation";
@@ -35,6 +37,10 @@ function AuthGate() {
 
 function crumbFor(pathname: string): string {
   if (/^\/projects\/[^/]+\/definitions\//.test(pathname)) return "Projects / API definition";
+  if (/^\/projects\/[^/]+\/scans\//.test(pathname)) return "Projects / Scan run";
+  if (/^\/projects\/[^/]+\/findings\//.test(pathname)) return "Projects / Finding";
+  if (pathname.startsWith("/scans")) return "Scan Runs";
+  if (pathname.startsWith("/findings")) return "Findings";
   if (pathname.startsWith("/definitions")) return "API Definitions";
   if (pathname.startsWith("/environments")) return "Environments";
   if (pathname.startsWith("/settings")) return "Settings";
@@ -138,6 +144,10 @@ function Shell() {
             <Route path="/definitions" element={<DefinitionsPage />} />
             <Route path="/environments" element={<EnvironmentsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/scans" element={<ScansPage />} />
+            <Route path="/findings" element={<FindingsPage />} />
+            <Route path="/projects/:projectId/scans/:runId" element={<ScanRunPage />} />
+            <Route path="/projects/:projectId/findings/:findingId" element={<FindingPage />} />
             <Route path="*" element={<EmptyState title="Page not found" />} />
           </Routes>
         </main>

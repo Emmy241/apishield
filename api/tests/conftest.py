@@ -20,6 +20,7 @@ def make_settings(**overrides: object) -> Settings:
         "database_url": TEST_DB_URL,
         "secret_key": TEST_SECRET,
         "session_cookie_secure": False,
+        "scan_worker_enabled": False,  # tests drive the runner explicitly
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]

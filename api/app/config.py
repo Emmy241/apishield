@@ -69,6 +69,15 @@ class Settings(BaseSettings):
     egress_read_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     egress_max_response_bytes: int = Field(default=1_000_000, ge=1_000, le=10_000_000)
 
+    # Scans (threat model T13). The budget is a hard ceiling on requests to the target,
+    # including logins; a run may ask for less, never more.
+    scan_max_request_budget: int = Field(default=500, ge=10, le=5_000)
+    scan_default_request_budget: int = Field(default=100, ge=1, le=5_000)
+    scan_max_concurrency: int = Field(default=4, ge=1, le=16)
+    scan_run_timeout_seconds: int = Field(default=300, ge=10, le=3_600)
+    scan_worker_enabled: bool = True
+    scan_worker_poll_seconds: float = Field(default=1.0, gt=0, le=60)
+
     @field_validator("target_host_allowlist", mode="before")
     @classmethod
     def _split_hosts(cls, value: object) -> object:
@@ -124,6 +133,12 @@ class Settings(BaseSettings):
         if len(set(raw)) < 10:
             raise ValueError("has too little variety to be a random secret")
         return value
+
+    @model_validator(mode="after")
+    def _budget_defaults(self) -> Settings:
+        if self.scan_default_request_budget > self.scan_max_request_budget:
+            raise ValueError("scan_default_request_budget must not exceed scan_max_request_budget")
+        return self
 
     @model_validator(mode="after")
     def _production_rules(self) -> Settings:

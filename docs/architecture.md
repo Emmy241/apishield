@@ -97,6 +97,25 @@ owner adds identity ─▶ SecretBox (Fernet, HKDF key from APISHIELD_SECRET_KEY
 
 **Target lab:** `/vuln` and `/fixed` expose the same API as the M2 contract fixture. A test asserts the two route sets match. `/vuln` carries one weakness per planned check: BOLA, role boundary, mass assignment, data exposure and no rate limiting. `/fixed` corrects each one. `/lab/stats` and `/lab/reset` support scan-budget tests in M4. The lab receives only `TARGET_LAB_PASSWORD`, never the API's secrets.
 
+## Scanning (M4)
+
+```
+POST /api/projects/{id}/scans (analyst+, CSRF)
+  env + definition in this project; typed confirm_host == env.host; host still allowlisted;
+  budget <= APISHIELD_SCAN_MAX_REQUEST_BUDGET  ─▶ scan_runs row (queued) + audit
+ScanWorker thread ─▶ claim (FOR UPDATE SKIP LOCKED) ─▶ runner:
+  for each check: plan(endpoints, identities, env) ─▶ execute runnable tests (pool <= concurrency)
+    every request: ScanContext.send ─▶ stop? deadline? cancelled? ─▶ Budget.take ─▶ SafeHttpClient
+  persist scan_results (every planned test), findings (redacted evidence), coverage, requests_used
+```
+
+| Check | Version | Detects | Needs |
+|---|---|---|---|
+| `APS-AUTH-001` | 1.0 | Protected `GET` operations answering without credentials | Operation declared auth-required, no path/required params |
+| `APS-BOLA-001` | 1.0 | User A reading user B's object by ID | 2 same-role identities, login path, `GET` collection |
+
+Outcomes are `finding`, `passed`, `inconclusive`, `skipped` (with a reason) and `error`. A finding contains: summary, observed fact, inference, impact, remediation, verification, reproduction steps, redacted evidence, and a fingerprint (`sha256(check|method|path)`).
+
 ## Frontend (M0)
 
 App shell: a 240px sidebar that collapses below `lg`, a top bar with breadcrumb and environment badge, and a skip link. Unbuilt nav sections render disabled with their milestone. The Overview page shows live readiness from `/api/readyz` with loading, error and loaded states. `src/api/client.ts` makes same-origin, timeout-bounded `fetch` calls.
@@ -105,6 +124,6 @@ M1 adds `AuthProvider`, which resolves the session on load, keeps the CSRF token
 
 ## Decisions
 
-* [ADR-001](adr/001-in-process-scan-worker.md): in-process scan worker, no Celery/Redis
+* [ADR-001](adr/001-in-process-scan-worker.md): in-process scan worker thread, no Celery/Redis
 * [ADR-002](adr/002-cookie-sessions.md): server-side cookie sessions with CSRF, no browser bearer tokens
 * [ADR-003](adr/003-pinned-egress-client.md): one outbound HTTP client with DNS pinning

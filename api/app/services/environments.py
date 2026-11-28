@@ -75,6 +75,8 @@ def register(
     base_url: str,
     allowlist: list[str],
     is_demo: bool = False,
+    login_path: str | None = None,
+    token_field: str = "access_token",  # noqa: S107 - JSON field name, not a secret
 ) -> Environment:
     normalised, host = normalise_base_url(base_url, allowlist)
     exists = db.scalar(
@@ -98,6 +100,8 @@ def register(
         authorised_by=actor.id,
         authorised_at=now,
         authorisation_statement=statement,
+        login_path=login_path,
+        token_field=token_field,
     )
     db.add(env)
     db.flush()

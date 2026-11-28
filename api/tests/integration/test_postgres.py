@@ -33,7 +33,7 @@ def test_alembic_upgrade_and_downgrade(pg_settings: Settings) -> None:
     engine = create_engine(url)
     with engine.connect() as conn:
         version = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-    assert version == "0004"
+    assert version == "0005"
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
     engine.dispose()

@@ -91,6 +91,7 @@ def seed_demo_environments(db: DbSession, settings: Settings) -> None:
                     base_url=url,
                     allowlist=settings.target_host_allowlist,
                     is_demo=True,
+                    login_path="/auth/login",
                 )
             except environment_service.InvalidTargetError:
                 print(f"Skipped {label}: target-lab is not on APISHIELD_TARGET_HOST_ALLOWLIST.")

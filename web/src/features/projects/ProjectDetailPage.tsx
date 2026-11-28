@@ -12,6 +12,7 @@ import {
 import { useResource } from "../../api/useResource";
 import { DefinitionsSection } from "../definitions/DefinitionsSection";
 import { EnvironmentsSection } from "../environments/EnvironmentsSection";
+import { ScansSection } from "../scans/ScansSection";
 import { Alert } from "../../components/Alert";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -41,6 +42,7 @@ export function ProjectDetailPage() {
       </p>
       <DefinitionsSection project={p} />
       <EnvironmentsSection project={p} />
+      <ScansSection project={p} />
       <MembersSection project={p} canManage={isOwner} />
       {isOwner && <AuditSection projectId={p.id} />}
     </>

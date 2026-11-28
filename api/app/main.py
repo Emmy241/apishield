@@ -14,7 +14,8 @@ from app.config import AppEnv, Settings, get_settings
 from app.db import Database
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
-from app.routers import auth, definitions, environments, health, projects
+from app.routers import auth, definitions, environments, health, projects, scans
+from app.scanner.worker import ScanWorker
 from app.security.crypto import SecretBox
 from app.security.egress import EgressPolicy, EgressSettings, Resolver, SafeHttpClient
 from app.services.auth import LoginLimiter
@@ -36,7 +37,13 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.info("startup", extra={"app_env": settings.app_env.value})
+        worker = None
+        if settings.scan_worker_enabled:
+            worker = ScanWorker(db.session_factory, http, app.state.secret_box, settings)
+            worker.start()
         yield
+        if worker is not None:
+            worker.stop()
         http.close()
         db.dispose()
 
@@ -77,5 +84,6 @@ def create_app(
     app.include_router(projects.router, prefix=API_PREFIX)
     app.include_router(definitions.router, prefix=API_PREFIX)
     app.include_router(environments.router, prefix=API_PREFIX)
+    app.include_router(scans.router, prefix=API_PREFIX)
     app.add_middleware(RequestContextMiddleware)
     return app

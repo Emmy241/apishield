@@ -155,6 +155,12 @@ class EndpointOut(BaseModel):
 class EnvironmentCreate(StrictModel):
     label: Name
     base_url: str = Field(min_length=1, max_length=2000)
+    # Optional password-login endpoint (relative to base_url) used by scans to obtain bearer
+    # tokens for test identities. Body {"username", "password"}; token read from token_field.
+    login_path: str | None = Field(
+        default=None, max_length=200, pattern=r"^/[A-Za-z0-9._~!$&'()*+,;=:@/-]*$"
+    )
+    token_field: str = Field(default="access_token", pattern=r"^[A-Za-z0-9_.-]{1,100}$")
     # Must be the JSON boolean `true` (strict: 1, "yes", "true" are refused). Registering a
     # target is an explicit authorisation decision.
     confirm_authorised: StrictBool
@@ -178,6 +184,8 @@ class EnvironmentOut(BaseModel):
     authorised_by: uuid.UUID | None
     authorised_at: datetime
     authorisation_statement: str
+    login_path: str | None
+    token_field: str
     last_check_at: datetime | None
     last_check_result: str | None
     last_check_reason: str | None
@@ -228,3 +236,83 @@ class EgressSettingsOut(BaseModel):
     egress_connect_timeout_seconds: float
     egress_read_timeout_seconds: float
     egress_max_response_bytes: int
+    scan_default_request_budget: int
+    scan_max_request_budget: int
+    scan_max_concurrency: int
+    scan_run_timeout_seconds: int
+
+
+class ScanCreate(StrictModel):
+    environment_id: uuid.UUID
+    definition_id: uuid.UUID
+    request_budget: int = Field(ge=1)
+    # Must equal the environment's host: an explicit, typed confirmation of the target.
+    confirm_host: str = Field(min_length=1, max_length=253)
+
+
+class ScanRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    project_id: uuid.UUID
+    environment_id: uuid.UUID
+    definition_id: uuid.UUID
+    profile: str
+    status: str
+    target_base_url: str
+    confirmed_host: str
+    request_budget: int
+    requests_used: int
+    concurrency: int
+    cancel_requested: bool
+    coverage: dict[str, Any]
+    failure_reason: str | None
+    created_by: uuid.UUID | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class ScanRunWithProject(ScanRunOut):
+    project_name: str
+
+
+class ScanResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    check_id: str
+    method: str
+    path: str
+    outcome: str
+    reason: str | None
+    finding_id: uuid.UUID | None
+
+
+class FindingSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    project_id: uuid.UUID
+    run_id: uuid.UUID
+    check_id: str
+    severity: str
+    confidence: str
+    title: str
+    method: str
+    path: str
+    created_at: datetime
+
+
+class FindingWithProject(FindingSummaryOut):
+    project_name: str
+
+
+class FindingOut(FindingSummaryOut):
+    check_version: str
+    summary: str
+    observed: str
+    inference: str
+    impact: str
+    remediation: str
+    verification: str
+    reproduction: list[str]
+    evidence: list[dict[str, Any]]
+    fingerprint: str

@@ -193,7 +193,7 @@ describe("overview", () => {
   it("keeps unbuilt sections visibly disabled", async () => {
     renderAt("/");
     await screen.findByText("Demo Owner");
-    expect(screen.getByText("Scan Runs").closest("[aria-disabled]")).not.toBeNull();
+    expect(screen.getByText("Reports").closest("[aria-disabled]")).not.toBeNull();
     expect(screen.getByRole("link", { name: "Projects" })).toBeInTheDocument();
   });
 });
