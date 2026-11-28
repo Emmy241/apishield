@@ -166,6 +166,10 @@ def test_request_counters_and_reset(client: TestClient) -> None:
     client.get("/fixed/health")
     client.get("/healthz")  # not counted
     assert client.get("/lab/stats").json() == {"vuln": 3, "fixed": 1}
+    assert client.get("/lab/stats/paths").json() == {
+        "vuln": {"GET /vuln/health": 3},
+        "fixed": {"GET /fixed/health": 1},
+    }
     alice = token(client, "vuln", "alice")
     client.patch("/vuln/users/me", json={"role": "admin"}, headers=alice)
     client.post("/lab/reset")

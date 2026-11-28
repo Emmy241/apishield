@@ -6,121 +6,21 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Iterator
-from dataclasses import dataclass
 from pathlib import Path
 
-import httpx
 import pytest
-from fastapi import FastAPI
 from sqlalchemy import select, update
 
-from app.config import Settings
 from app.models import Environment, ScanRun, ScanStatus
 from app.scanner import worker
 from app.scanner.runner import run_scan
 from app.security.egress import EgressPolicy, SafeHttpClient
-from tests.integration.conftest import Actor, World
-from tests.integration.lab_server import LAB_PASSWORD, lab_reset, lab_stats, running_lab
+from tests.integration.lab_server import LAB_PASSWORD, lab_stats
+from tests.integration.scan_support import Setup
 
 pytestmark = pytest.mark.integration
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "openapi"
-
-
-@pytest.fixture(scope="module")
-def lab_port() -> Iterator[int]:
-    with running_lab() as port:
-        yield port
-
-
-@dataclass
-class Setup:
-    owner: Actor
-    pid: str
-    definition_id: str
-    envs: dict[str, str]  # mode -> environment id
-    world: World
-    app: FastAPI
-    settings: Settings
-
-    def start(
-        self, mode: str, budget: int = 100, host: str = "target-lab", actor: Actor | None = None
-    ) -> httpx.Response:
-        return (actor or self.owner).post(
-            f"/api/projects/{self.pid}/scans",
-            json={
-                "environment_id": self.envs[mode],
-                "definition_id": self.definition_id,
-                "request_budget": budget,
-                "confirm_host": host,
-            },
-        )
-
-    def run_worker_once(self) -> uuid.UUID | None:
-        return worker.process_one(
-            self.world.database.session_factory,
-            self.app.state.http,
-            self.app.state.secret_box,
-            self.settings,
-        )
-
-    def scan(self, mode: str, budget: int = 100) -> dict:  # type: ignore[type-arg]
-        resp = self.start(mode, budget)
-        assert resp.status_code == 202, resp.text
-        assert self.run_worker_once() == uuid.UUID(resp.json()["id"])
-        return self.owner.get(f"/api/projects/{self.pid}/scans/{resp.json()['id']}").json()  # type: ignore[no-any-return]
-
-    def results(self, run_id: str) -> list[dict]:  # type: ignore[type-arg]
-        return self.owner.get(f"/api/projects/{self.pid}/scans/{run_id}/results").json()  # type: ignore[no-any-return]
-
-
-@pytest.fixture
-def setup(world: World, app: FastAPI, lab_port: int, pg_settings: Settings) -> Setup:
-    lab_reset(lab_port)
-    owner = world.actor("owner")
-    pid = owner.post("/api/projects", json={"name": "Lab"}).json()["id"]
-    d = owner.client.post(
-        f"/api/projects/{pid}/definitions",
-        content=(FIXTURES / "target_lab.yaml").read_bytes(),
-        headers={**owner.headers(), "Content-Type": "application/yaml"},
-    )
-    assert d.status_code == 201, d.text
-    envs = {}
-    for mode in ("vuln", "fixed"):
-        r = owner.post(
-            f"/api/projects/{pid}/environments",
-            json={
-                "label": mode,
-                "base_url": f"http://target-lab:{lab_port}/{mode}",
-                "login_path": "/auth/login",
-                "confirm_authorised": True,
-            },
-        )
-        assert r.status_code == 201, r.text
-        envs[mode] = r.json()["id"]
-        for label, role, user in (
-            ("Alice", "user", "alice"),
-            ("Bob", "user", "bob"),
-            ("Carol", "admin", "carol"),
-        ):
-            ident = owner.post(
-                f"/api/projects/{pid}/environments/{envs[mode]}/identities",
-                json={
-                    "label": label,
-                    "role_label": role,
-                    "username": user,
-                    "password": LAB_PASSWORD,
-                },
-            )
-            assert ident.status_code == 201
-    # The lab listens on loopback; allow loopback for this test client only. Hostname
-    # allowlist, pinning, no-redirect and size rules stay active.
-    app.state.http = SafeHttpClient(
-        EgressPolicy(allowed_hosts=frozenset({"target-lab"}), allow_loopback=True),
-        lambda host, port: ["127.0.0.1"],
-    )
-    return Setup(owner, pid, d.json()["id"], envs, world, app, pg_settings)
 
 
 # --- detection -----------------------------------------------------------------------------
@@ -129,7 +29,9 @@ def setup(world: World, app: FastAPI, lab_port: int, pg_settings: Settings) -> S
 def test_bola_found_on_vulnerable_lab(setup: Setup, lab_port: int) -> None:
     run = setup.scan("vuln")
     assert run["status"] == "completed"
-    findings = setup.owner.get(f"/api/projects/{setup.pid}/findings?run_id={run['id']}").json()
+    all_findings = setup.owner.get(f"/api/projects/{setup.pid}/findings?run_id={run['id']}").json()
+    # Baseline also runs ROLE-001 and DATA-001 (M5); this test is about BOLA only.
+    findings = [f for f in all_findings if f["check_id"] == "APS-BOLA-001"]
     assert [(f["check_id"], f["method"], f["path"], f["severity"]) for f in findings] == [
         ("APS-BOLA-001", "GET", "/orders/{order_id}", "high")
     ]
@@ -380,7 +282,8 @@ def test_findings_and_runs_scoped_across_projects(setup: Setup) -> None:
     assert other.get("/api/findings").json() == []
     assert other.get("/api/scans").json() == []
     mine = setup.owner.get("/api/findings").json()
-    assert [(f["check_id"], f["project_name"]) for f in mine] == [("APS-BOLA-001", "Lab")]
+    assert {f["project_name"] for f in mine} == {"Lab"}
+    assert {f["check_id"] for f in mine} == {"APS-BOLA-001", "APS-ROLE-001", "APS-DATA-001"}
 
 
 def test_scan_lifecycle_is_audited(setup: Setup) -> None:
@@ -393,7 +296,7 @@ def test_scan_lifecycle_is_audited(setup: Setup) -> None:
     actions = {e["action"] for e in events}
     assert {"scan.start", "scan.completed"} <= actions
     completed = next(e for e in events if e["action"] == "scan.completed")
-    assert completed["details"]["findings"] == 1
+    assert completed["details"]["findings"] == 3  # BOLA, ROLE and DATA on /vuln
     assert completed["details"]["requests_used"] == run["requests_used"]
 
 

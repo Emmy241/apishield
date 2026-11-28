@@ -41,6 +41,7 @@ def start_scan(
             request_budget=body.request_budget,
             confirm_host=body.confirm_host,
             settings=settings,
+            profile=body.profile,
         )
     except svc.NotFoundError:
         raise HTTPException(

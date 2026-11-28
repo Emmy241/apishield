@@ -264,6 +264,7 @@ describe("starting a scan", () => {
       definition_id: "d1",
       request_budget: 100,
       confirm_host: "target-lab",
+      profile: "baseline",
     });
     expect((post?.init.headers as Record<string, string>)["X-CSRF-Token"]).toBe(CSRF);
     expect(await screen.findByRole("heading", { name: "Scan run" })).toBeInTheDocument();
@@ -300,6 +301,72 @@ describe("starting a scan", () => {
     renderAt("/projects/p1");
     expect(await screen.findByText("An analyst or owner can start a scan.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New scan" })).toBeNull();
+  });
+});
+
+describe("scan profiles", () => {
+  it("defaults to the read-only baseline and spells out extended side effects", async () => {
+    renderAt("/projects/p1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New scan" }));
+    const form = await screen.findByRole("form", { name: "New scan" });
+    expect(within(form).getByRole("radio", { name: /Baseline/ })).toBeChecked();
+    expect(
+      within(form).getByText(
+        /Changes a test identity's own role on the target and then restores it/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(form).getByText(/up to 20 failed logins/)).toBeInTheDocument();
+  });
+
+  it("sends the extended profile when chosen", async () => {
+    routes["POST /api/projects/p1/scans"] = () => ({
+      status: 202,
+      body: { ...RUN, status: "queued", profile: "extended" },
+    });
+    renderAt("/projects/p1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "New scan" }));
+    const form = await screen.findByRole("form", { name: "New scan" });
+    await user.click(within(form).getByRole("radio", { name: /Extended/ }));
+    await user.type(within(form).getByLabelText(/to confirm the target/), "target-lab");
+    await user.click(within(form).getByRole("button", { name: "Start scan" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.key === "POST /api/projects/p1/scans")).toBe(true),
+    );
+    const post = calls.find((c) => c.key === "POST /api/projects/p1/scans");
+    expect(JSON.parse(post?.init.body as string).profile).toBe("extended");
+  });
+
+  it("lists checks that were not run because of the profile", async () => {
+    routes["GET /api/projects/p1/scans/r1"] = () => ({
+      status: 200,
+      body: {
+        ...RUN,
+        coverage: {
+          ...RUN.coverage,
+          profile: "baseline",
+          checks_not_in_profile: [
+            {
+              check_id: "APS-MASS-001",
+              name: "Mass assignment of privileged attributes",
+              reason: "not part of the baseline profile",
+            },
+            {
+              check_id: "APS-RATE-001",
+              name: "Login rate limiting (observation)",
+              reason: "not part of the baseline profile",
+            },
+          ],
+        },
+      },
+    });
+    renderAt("/projects/p1/scans/r1");
+    expect(
+      await screen.findByText(
+        /Not run \(not in the baseline profile\): Mass assignment of privileged attributes \(APS-MASS-001\), Login rate limiting/,
+      ),
+    ).toBeInTheDocument();
   });
 });
 

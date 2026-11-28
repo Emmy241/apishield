@@ -113,6 +113,12 @@ ScanWorker thread ─▶ claim (FOR UPDATE SKIP LOCKED) ─▶ runner:
 |---|---|---|---|
 | `APS-AUTH-001` | 1.0 | Protected `GET` operations answering without credentials | Operation declared auth-required, no path/required params |
 | `APS-BOLA-001` | 1.0 | User A reading user B's object by ID | 2 same-role identities, login path, `GET` collection |
+| `APS-ROLE-001` | 1.0 | Regular role calling administrative `GET` operations (path/tag heuristic) | 1 privileged + 1 regular identity, login path |
+| `APS-DATA-001` | 1.0 | Password hashes, secrets, tokens, card numbers and national IDs in JSON responses | An identity for protected operations |
+| `APS-MASS-001` *(extended)* | 1.0 | Caller setting its own `role`/`is_admin` via `PATCH`/`PUT` on a self resource; restores afterwards | Regular identity, `GET` on the same path |
+| `APS-RATE-001` *(extended)* | 1.0 | No 429/423/Retry-After within 20 failed logins for a non-existent username | Login path |
+
+**Profiles:** `baseline` (default, read-only) runs AUTH, BOLA, ROLE and DATA. `extended` adds MASS and RATE, which run last. Coverage lists the checks a profile excluded (`app/scanner/registry.py`).
 
 Outcomes are `finding`, `passed`, `inconclusive`, `skipped` (with a reason) and `error`. A finding contains: summary, observed fact, inference, impact, remediation, verification, reproduction steps, redacted evidence, and a fingerprint (`sha256(check|method|path)`).
 

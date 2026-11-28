@@ -22,8 +22,6 @@ from app.models import (
     User,
 )
 
-PROFILE = "baseline"
-
 
 class ScanRequestError(ValueError):
     pass
@@ -47,6 +45,7 @@ def start(
     request_budget: int,
     confirm_host: str,
     settings: Settings,
+    profile: str = "baseline",
 ) -> ScanRun:
     env = db.scalar(
         select(Environment).where(
@@ -72,7 +71,7 @@ def start(
         project_id=project.id,
         environment_id=env.id,
         definition_id=definition.id,
-        profile=PROFILE,
+        profile=profile,
         status=ScanStatus.QUEUED,
         target_base_url=env.base_url,
         confirmed_host=env.host,
@@ -95,6 +94,7 @@ def start(
             "confirmed_host": env.host,
             "definition_id": str(definition.id),
             "request_budget": request_budget,
+            "profile": profile,
         },
     )
     db.commit()

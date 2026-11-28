@@ -62,10 +62,16 @@ class PlanContext:
     environment: Environment
 
 
+BASELINE = "baseline"
+EXTENDED = "extended"
+PROFILES = (BASELINE, EXTENDED)
+
+
 class Check(Protocol):
     id: str
     version: str
     name: str
+    profiles: frozenset[str]
 
     def plan(self, ctx: PlanContext) -> list[PlannedTest]: ...
 
@@ -101,6 +107,7 @@ class UnauthenticatedAccess:
     id = "APS-AUTH-001"
     version = "1.0"
     name = "Unauthenticated access to protected endpoints"
+    profiles = frozenset(PROFILES)
 
     def plan(self, ctx: PlanContext) -> list[PlannedTest]:
         tests = []
@@ -197,6 +204,7 @@ class BrokenObjectLevelAuthorization:
     id = "APS-BOLA-001"
     version = "1.0"
     name = "Object-level authorization (BOLA / IDOR)"
+    profiles = frozenset(PROFILES)
 
     def plan(self, ctx: PlanContext) -> list[PlannedTest]:
         get_paths = {ep.path for ep in ctx.endpoints if ep.method == "GET"}
@@ -339,6 +347,3 @@ class BrokenObjectLevelAuthorization:
             ),
             evidence,
         )
-
-
-CHECKS: tuple[Check, ...] = (UnauthenticatedAccess(), BrokenObjectLevelAuthorization())

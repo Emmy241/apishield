@@ -2,8 +2,16 @@
 
 This is a living list, updated every milestone.
 
+## As of M5
+* **ROLE-001 finds administrative operations by path segment or tag** (`admin`, `internal`, `management`, ...). An admin-only operation without such markers isn't tested. A privileged identity must be able to call the operation, otherwise the result is inconclusive.
+* **Privileged roles are recognised by label** (`admin`, `administrator`, `superuser`, `root`, `staff`, `owner`). Other role names count as regular.
+* **DATA-001 inspects only JSON bodies of parameter-free `GET` operations.** Detection uses key names plus value formats (bcrypt/argon2, JWT, AWS key IDs, private keys, Luhn-valid card numbers, US SSN format). Expect false negatives, and medium-confidence key-only matches.
+* **MASS-001 only tests "self" resources** (`/me`, `/self`, `/profile`, `/account`) that have a matching `GET`. It tries a fixed list of privileged attributes. Changes are restored, but a failed restore needs manual cleanup; the finding says so.
+* **RATE-001 is an observation.** "No throttling within 20 attempts" doesn't prove there's no limit, and a pass at a given count doesn't prove the limit is adequate.
+* **The extended profile changes state on the target.** Use it only on targets where the test identities' own data may be modified.
+
 ## As of M4
-* **The baseline profile sends only `GET`/`HEAD` requests.** State-changing operations are planned and reported as skipped, never exercised.
+* **The baseline profile sends only `GET`/`HEAD` requests** (the extended profile adds MASS-001 and RATE-001; see M5).
 * **APS-AUTH-001 only tests operations without path parameters or required query/header parameters.** Others are skipped with that reason.
 * **APS-BOLA-001 needs two identities with the same role, a login path, and a `GET` collection endpoint** (e.g. `/orders` for `/orders/{order_id}`) to discover object IDs. Collections must return a JSON list or `{"items": [...]}`.
 * **Login is fixed to a JSON body `{"username", "password"}`** with the token read from a configurable field. Other schemes (OAuth flows, cookies, API keys) aren't supported yet.

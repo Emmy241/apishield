@@ -32,8 +32,9 @@ from app.models import (
     ScanStatus,
     TestIdentity,
 )
-from app.scanner.checks import CHECKS, Check, PlanContext, PlannedTest, TestOutcome, fingerprint
+from app.scanner.checks import Check, PlanContext, PlannedTest, TestOutcome, fingerprint
 from app.scanner.context import Budget, ScanContext, StopScanError
+from app.scanner.registry import PROFILE_DESCRIPTIONS, checks_for
 from app.security.crypto import SecretBox
 from app.security.egress import SafeHttpClient
 
@@ -128,8 +129,9 @@ def run_scan(
     )
     plan_ctx = PlanContext(endpoints=endpoints, identities=identities, environment=env)
 
+    included, excluded = checks_for(run.profile)
     results: list[tuple[Check, PlannedTest, TestOutcome]] = []
-    for check in CHECKS:
+    for check in included:
         tests = check.plan(plan_ctx)
         for test, outcome in _run_check(check, ctx, tests, run.concurrency):
             results.append((check, test, outcome))
@@ -198,11 +200,23 @@ def run_scan(
                         for k in ("finding", "passed", "inconclusive", "skipped", "error")
                     },
                 }
-                for check in CHECKS
+                for check in included
+            ],
+            "profile": run.profile,
+            "profile_description": PROFILE_DESCRIPTIONS.get(run.profile, ""),
+            "checks_not_in_profile": [
+                {
+                    "check_id": c.id,
+                    "name": c.name,
+                    "reason": f"not part of the {run.profile} profile",
+                }
+                for c in excluded
             ],
             "limitations": [
-                "Baseline profile: only GET/HEAD requests; state-changing operations are not "
-                "exercised.",
+                "Only GET/HEAD requests are sent, except MASS-001 and RATE-001 in the extended "
+                "profile.",
+                "ROLE-001 identifies administrative operations by path segment or tag (heuristic).",
+                "DATA-001 inspects JSON responses of parameter-free GET operations only.",
                 "Path parameter values are discovered from collection endpoints only.",
                 "A passed result means the control held for the tested object and identities, "
                 "not that the endpoint is secure in general.",

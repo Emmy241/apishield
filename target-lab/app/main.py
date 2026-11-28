@@ -122,6 +122,7 @@ class ModeState:
     tokens: dict[str, str] = field(default_factory=dict)
     failed_logins: dict[str, deque[float]] = field(default_factory=lambda: defaultdict(deque))
     requests: int = 0
+    by_path: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
 
 class LabState:
@@ -298,6 +299,7 @@ def create_app(password: str | None = None) -> FastAPI:
         if first in lab.modes:
             with lab.lock:
                 lab.modes[first].requests += 1
+                lab.modes[first].by_path[f"{request.method} {request.url.path}"] += 1
         return await call_next(request)
 
     @app.get("/healthz")
@@ -307,6 +309,10 @@ def create_app(password: str | None = None) -> FastAPI:
     @app.get("/lab/stats")
     def stats() -> dict[str, int]:
         return {mode: s.requests for mode, s in lab.modes.items()}
+
+    @app.get("/lab/stats/paths")
+    def stats_by_path() -> dict[str, dict[str, int]]:
+        return {mode: dict(s.by_path) for mode, s in lab.modes.items()}
 
     @app.post("/lab/reset", status_code=204)
     def reset() -> Response:

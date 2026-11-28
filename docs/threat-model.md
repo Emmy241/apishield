@@ -1,6 +1,6 @@
 # APIShield Threat Model
 
-Version 0.5 (M4). Review it at every milestone. A control only counts as **Implemented** once a test proves it; anything else is marked **Planned** with the milestone that delivers it.
+Version 0.6 (M5). Review it at every milestone. A control only counts as **Implemented** once a test proves it; anything else is marked **Planned** with the milestone that delivers it.
 
 ## System and trust boundaries
 
@@ -46,6 +46,8 @@ API credentials of synthetic test identities; imported specs; scan results and e
 | T25 | Cross-project access to environments/identities (BOLA) | Every lookup filtered by the path project; foreign IDs under your own project return 404 | Implemented M3 (matrix: 18 routes; mutation-tested) |
 | T26 | Credential or secret leakage through scan evidence | Evidence stores redacted request lines (Authorization shown as `Bearer [REDACTED] (identity)`), key- and pattern-redacted bodies capped at 2,000 chars; login requests/responses are never stored; reproduction steps use labels, not tokens | Implemented M4 (`test_scanner_units.py`, DB dump assertions in `test_scans.py`, container log scan) |
 | T27 | Misleading assurance (untested shown as passed) | Every planned check x endpoint is recorded; unrun tests are `skipped` with a reason; early stops are explained; UI states that no findings is not proof of security | Implemented M4 |
+| T28 | Scanner side effects on the target (Tampering / DoS against the tested system) | Read-only baseline profile by default; writes (MASS-001) and failed-login bursts (RATE-001) only in the opt-in extended profile, run last; MASS-001 restores the changed attribute and verifies, reporting a failed restore prominently; RATE-001 uses a random non-existent username (no real account can be locked) and stops at the first 429/423 or 20 attempts | Implemented M5 (`test_scans_m5.py`: no writes in baseline via lab per-path counters; role restored; login POSTs <= 20 + identity logins) |
+| T29 | Sensitive values copied into findings | DATA-001 masks each detected field (`[REDACTED: kind]`) before evidence is created, in addition to the key- and pattern-based redactor | Implemented M5 |
 | T21 | Ownerless projects / privilege lock-out | Last owner cannot be demoted or removed; owner rows locked during the check to prevent races | Implemented M1 (`test_projects.py`) |
 | T12 | Malicious OpenAPI input: size, YAML alias bombs, deep nesting, object construction (DoS / RCE) | nginx 3 MB cap; API streams the body and stops past 2 MB (413); media-type allowlist (415); JSON depth pre-scan before `json.loads`; YAML SafeLoader subclass capping aliases (100), depth (64) and nodes (250k), no Python object tags; caps on paths (2,000) and operations (5,000); `$ref` hop limit | Implemented M2 |
 | T13 | Excessive traffic against target (DoS) | Request budget, concurrency cap, timeouts, response-size cap | Implemented M3 (timeouts, size cap) and M4: thread-safe budget taken before every request incl. logins, DB constraint `requests_used <= request_budget`, concurrency cap, run deadline, cancellation; budget proven against the lab's own request counter (`test_scans.py`, compose e2e) |

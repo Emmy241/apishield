@@ -8,6 +8,7 @@ import {
   type EgressSettings,
   type Environment,
   type Project,
+  type ScanProfile,
   type ScanRun,
 } from "../../api/client";
 import { useResource } from "../../api/useResource";
@@ -119,6 +120,7 @@ function NewScan({ project }: { project: Project }) {
   const [defId, setDefId] = useState("");
   const [budget, setBudget] = useState<number | null>(null);
   const [typedHost, setTypedHost] = useState("");
+  const [profile, setProfile] = useState<ScanProfile>("baseline");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -149,6 +151,7 @@ function NewScan({ project }: { project: Project }) {
         definition_id: def.id,
         request_budget: requests,
         confirm_host: typedHost.trim(),
+        profile,
       });
       void navigate(`/projects/${project.id}/scans/${run.id}`);
     } catch (err) {
@@ -218,7 +221,7 @@ function NewScan({ project }: { project: Project }) {
         />
         <p id={`${ids.budget}-hint`} className="mt-1 text-xs text-muted">
           Hard limit on requests to the target, including logins (max {max}). Runs stop after{" "}
-          {limits.data.scan_run_timeout_seconds}s. Profile: baseline (GET only).
+          {limits.data.scan_run_timeout_seconds}s.
         </p>
       </div>
       <div>
@@ -233,6 +236,42 @@ function NewScan({ project }: { project: Project }) {
           className="mt-1 block w-full rounded-sm border border-border bg-surface px-3 py-2 font-mono text-sm"
         />
       </div>
+      <fieldset className="sm:col-span-2">
+        <legend className="text-sm font-medium">Profile</legend>
+        <div className="mt-1 space-y-2">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="profile"
+              value="baseline"
+              checked={profile === "baseline"}
+              onChange={() => setProfile("baseline")}
+              className="mt-1"
+            />
+            <span>
+              <strong>Baseline</strong> (read-only): unauthenticated access, BOLA, role boundary and
+              sensitive data checks. Sends GET requests only.
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="profile"
+              value="extended"
+              checked={profile === "extended"}
+              onChange={() => setProfile("extended")}
+              className="mt-1"
+            />
+            <span>
+              <strong>Extended</strong>: baseline plus mass assignment and login rate limiting.{" "}
+              <span className="text-warning">
+                Changes a test identity&apos;s own role on the target and then restores it, and
+                sends up to 20 failed logins for a non-existent username.
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
       <div className="sm:col-span-2">
         <Button type="submit" disabled={busy || !hostOk || requests < 1 || requests > max}>
           {busy ? "Starting…" : "Start scan"}

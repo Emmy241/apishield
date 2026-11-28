@@ -152,3 +152,7 @@ def world(app: FastAPI, database: Database) -> Iterator[World]:
     w = World(app, database)
     yield w
     w.close()
+
+
+# Scan fixtures (in-process target lab + wired project), shared by scan test modules.
+from tests.integration.scan_support import lab_port, setup  # noqa: E402, F401

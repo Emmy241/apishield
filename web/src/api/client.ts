@@ -274,7 +274,12 @@ export interface ScanCoverage {
   stopped_reason?: string | null;
   checks?: CheckCoverage[];
   limitations?: string[];
+  profile?: ScanProfile;
+  profile_description?: string;
+  checks_not_in_profile?: { check_id: string; name: string; reason: string }[];
 }
+
+export type ScanProfile = "baseline" | "extended";
 
 export interface ScanRun {
   id: string;

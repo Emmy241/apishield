@@ -67,6 +67,10 @@ export function ScanRunPage() {
           </dd>
         </div>
         <div>
+          <dt className="text-xs text-muted">Profile</dt>
+          <dd className="capitalize">{r.profile}</dd>
+        </div>
+        <div>
           <dt className="text-xs text-muted">Requests used</dt>
           <dd>
             {r.requests_used} of {r.request_budget}
@@ -243,6 +247,12 @@ function Outcomes({
             </tbody>
           </table>
         </div>
+        {run.coverage.checks_not_in_profile && run.coverage.checks_not_in_profile.length > 0 && (
+          <p className="mt-2 text-xs text-muted">
+            Not run (not in the {run.profile} profile):{" "}
+            {run.coverage.checks_not_in_profile.map((c) => `${c.name} (${c.check_id})`).join(", ")}.
+          </p>
+        )}
         {run.coverage.limitations && (
           <ul className="mt-2 list-disc pl-5 text-xs text-muted">
             {run.coverage.limitations.map((l) => (

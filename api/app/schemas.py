@@ -248,6 +248,8 @@ class ScanCreate(StrictModel):
     request_budget: int = Field(ge=1)
     # Must equal the environment's host: an explicit, typed confirmation of the target.
     confirm_host: str = Field(min_length=1, max_length=253)
+    # baseline = read-only checks; extended adds MASS-001 (writes then restores) and RATE-001.
+    profile: Literal["baseline", "extended"] = "baseline"
 
 
 class ScanRunOut(BaseModel):

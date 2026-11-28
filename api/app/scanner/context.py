@@ -60,6 +60,7 @@ class Exchange:
     body_text: str = ""  # full (bounded) decoded body, for analysis only - never stored
     json_body: Any = None
     truncated: bool = False
+    headers: dict[str, str] = field(default_factory=dict)  # analysis only - never stored
 
     def evidence(self) -> dict[str, Any]:
         """Redacted, size-limited record safe to persist and display."""
@@ -148,6 +149,7 @@ class ScanContext:
             exchange.error = exc.reason
             return exchange
         exchange.status = resp.status_code
+        exchange.headers = resp.headers
         exchange.content_type = resp.headers.get("content-type")
         exchange.truncated = resp.truncated
         exchange.body_text = resp.body.decode("utf-8", errors="replace")
