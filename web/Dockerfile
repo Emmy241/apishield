@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
-FROM node:22.12.0-alpine AS build
+FROM node:24.22.3-alpine AS build
 RUN npm install -g pnpm@9.15.4
 WORKDIR /app
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml .npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
