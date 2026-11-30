@@ -101,7 +101,7 @@ App shell (240px sidebar, top bar, environment badge) with feature modules for P
 
 ```
 apishield/
-├─ CLAUDE.md  SPEC.md  CLAUDE_CODE_PROMPT.md  PLAN.md  README.md
+├─ SPEC.md  PLAN.md  README.md
 ├─ docs/  (shared docs copied in) + threat-model.md, architecture.md, adr/, operator-guide.md, limitations.md, case-study.md
 ├─ docker-compose.yml   .env.example
 ├─ api/
