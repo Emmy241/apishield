@@ -28,7 +28,7 @@ x-runtime-env: &runtime-env
 
 services:
   db:
-    image: postgres:17.2-alpine
+    image: postgres:19.0-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
