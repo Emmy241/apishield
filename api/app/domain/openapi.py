@@ -90,7 +90,7 @@ def _make_yaml_loader(limits: Limits) -> type[yaml.SafeLoader]:
             self._nodes = 0
             self._depth = 0
 
-        def compose_node(self, parent: Node | None, index: int) -> Node | None:
+        def compose_node(self, parent: Node | None, index: Node | int | None) -> Node:
             if self.check_event(AliasEvent):
                 self._aliases += 1
                 if self._aliases > limits.max_yaml_aliases:
